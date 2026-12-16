@@ -2576,7 +2576,7 @@ zabbix_export:
               newvalue: halfDuplex
             - value: '3'
               newvalue: fullDuplex
-        - uuid: 00fd5591a66843629e3c4123e267cc09
+        - uuid: 861ba97c434f41e48ef3f699332ae9f8
           name: IEC-62439-2-MIB::mrpDomainOperRole
           mappings:
             - value: '0'
@@ -2589,7 +2589,7 @@ zabbix_export:
               newvalue: managerAutoComp
             - value: '4'
               newvalue: managerAuto
-        - uuid: 1a6f1ed5ff95447ebed885a9944f7648
+        - uuid: 191d462a89534b0d81dd23dfd1a9d3e3
           name: IEC-62439-2-MIB::mrpDomainRingPortState
           mappings:
             - value: '1'
@@ -3190,14 +3190,14 @@ zabbix_export:
               newvalue: ptm
             - value: '290'
               newvalue: ghn
-        - uuid: 42bf9c12118c4b9d90bc1d8488dc0e26
+        - uuid: cfbc2d0604a34f62b5181afc00c95d4d
           name: MOXA DI relay status
           mappings:
             - value: '0'
               newvalue: open
             - value: '1'
               newvalue: short
-        - uuid: 4686bbe72420415284c00a871988bea8
+        - uuid: d0c88df0a08e496f9e154674fbd66d66
           name: MOXA PD failure check
           mappings:
             - value: '0'
@@ -3206,7 +3206,7 @@ zabbix_export:
               newvalue: alive
             - value: '2'
               newvalue: disabled
-        - uuid: 6c71e1ec64ff4dc39bfb872a3558d162
+        - uuid: 38e2bad914354824b2093e4a55b0029e
           name: MOXA PoE device type
           mappings:
             - value: '0'
@@ -3229,7 +3229,7 @@ zabbix_export:
               newvalue: dot3btss
             - value: '9'
               newvalue: dot3btds
-        - uuid: 481260b7d7df4c059afb142d318e5fc1
+        - uuid: 294a8a2a42d04c8bb029fd649449f07c
           name: MOXA RSTP port role
           mappings:
             - value: '0'
@@ -3242,7 +3242,7 @@ zabbix_export:
               newvalue: rootPort
             - value: '4'
               newvalue: designatedPort
-        - uuid: de0298db65734288bf8bf75d69d2c954
+        - uuid: 6ea78678ef654e24b8e85d1b542b70ca
           name: MOXA Turbo Chain port status
           mappings:
             - value: '0'
@@ -3257,7 +3257,7 @@ zabbix_export:
               newvalue: forwarding
             - value: '5'
               newvalue: disabled
-        - uuid: c39bcdee1de54fd5a5fcd8c5d79a098c
+        - uuid: 8e707afe3c464c6fa6bf848f541ef1b4
           name: MOXA Turbo Ring port status
           mappings:
             - value: '1'
@@ -3272,7 +3272,7 @@ zabbix_export:
               newvalue: forwarding
             - value: '6'
               newvalue: linkDown
-        - uuid: 643c0c1e1a2548f3b227a8affdc6e9a9
+        - uuid: 46bcb1adc0f94f09a04017b9d363c409
           name: MOXA Turbo Ring status
           mappings:
             - value: '0'
@@ -3281,14 +3281,14 @@ zabbix_export:
               newvalue: normal
             - value: '2'
               newvalue: broken
-        - uuid: b4ab8be3d3164219b298058a6b20e1cf
+        - uuid: 9e39bfa516094a34a7936373a91af78b
           name: MOXA loop protection status
           mappings:
             - value: '1'
               newvalue: normal
             - value: '2'
               newvalue: looping
-        - uuid: 9155386e450d43c888f8feb031254fd1
+        - uuid: 6299b64ebb8643c9b769eda2d4d47568
           name: MOXA port state
           mappings:
             - value: '1'
@@ -3303,7 +3303,7 @@ zabbix_export:
               newvalue: forwarding
             - value: '6'
               newvalue: broken
-        - uuid: ade0dac3b5274df2a491d5d0112447e4
+        - uuid: 7a59a1daf59a4faab6fcc0071f94d1dc
           name: MOXA power status
           mappings:
             - value: '0'
@@ -3312,7 +3312,7 @@ zabbix_export:
               newvalue: 'on'
             - value: '2'
               newvalue: notApplicable
-        - uuid: 658cc47be8804ca49c0bc06f179c71bd
+        - uuid: 4c9b6cacd54449dd9f5440bccc7aba76
           name: SNMPv2-TC::TruthValue
           mappings:
             - value: '1'

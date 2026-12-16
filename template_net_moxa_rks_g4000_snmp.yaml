@@ -3335,21 +3335,6 @@ zabbix_export:
               newvalue: available
             - value: '2'
               newvalue: unknown
-      graphs:
-        - uuid: dcf05d4d245546fe94c9c1d91912a3bb
-          name: CPU and memory utilization
-          graph_items:
-            - drawtype: GRADIENT_LINE
-              color: 199C0D
-              item:
-                host: Moxa RKS-G4000 by SNMP
-                key: system.cpu.util[usStatCPUUtilization.0]
-            - sortorder: '1'
-              drawtype: BOLD_LINE
-              color: F63100
-              item:
-                host: Moxa RKS-G4000 by SNMP
-                key: vm.memory.util[usStatMemoryUtilization.0]
   triggers:
     - uuid: 1fac334d4445430da819074a4feb91f3
       expression: |
@@ -3373,3 +3358,18 @@ zabbix_export:
       tags:
         - tag: scope
           value: notice
+  graphs:
+    - uuid: dcf05d4d245546fe94c9c1d91912a3bb
+      name: CPU and memory utilization
+      graph_items:
+        - drawtype: GRADIENT_LINE
+          color: 199C0D
+          item:
+            host: Moxa RKS-G4000 by SNMP
+            key: system.cpu.util[usStatCPUUtilization.0]
+        - sortorder: '1'
+          drawtype: BOLD_LINE
+          color: F63100
+          item:
+            host: Moxa RKS-G4000 by SNMP
+            key: vm.memory.util[usStatMemoryUtilization.0]

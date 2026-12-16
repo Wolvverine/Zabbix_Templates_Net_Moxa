@@ -1,0 +1,2680 @@
+zabbix_export:
+  version: '8.0'
+  template_groups:
+    - uuid: 36bff6c29af64692839d077febfc7079
+      name: Templates/Network devices
+  templates:
+    - uuid: 7d39b6b072e54008a517b7be3c282baf
+      template: Moxa SDS-3000 SDS-G3000 by SNMP
+      name: Moxa SDS-3000 SDS-G3000 by SNMP
+      description: |
+        Template for Moxa SDS-3000 / SDS-G3000 (firmware 3.x) industrial Ethernet switches.
+
+        Based on the official Zabbix template "Network Generic Device by SNMP" (all its items, interface discovery, triggers and macros are included) and extended with Moxa private MIB objects.
+
+        MIBs used:
+        SNMPv2-MIB
+        IF-MIB
+        EtherLike-MIB
+        HOST-RESOURCES-MIB
+        MOXA-SDSSERIES-MIB v3.3
+      wizard_ready: 'YES'
+      readme: |
+        ## Overview
+
+        Template for Moxa industrial switches. It contains everything from "Network Generic Device by SNMP" plus Moxa-specific monitoring: hardware inventory, power inputs, SFP DDM (fiber check), redundancy protocols, PoE and SNMP traps.
+
+        ## Setup
+
+        1. Enable SNMP (v2c or v3) on the switch and set the SNMP interface on the host in Zabbix.
+        2. For trap items configure SNMP traps on the switch towards the Zabbix server/proxy (v2c/v3 traps recommended) and enable the Zabbix SNMP trapper (snmptrapd + zabbix_trap_receiver or SNMPTT). Trap items match both numeric OIDs and MIB object names, so loading the Moxa MIBs into snmptrapd is optional.
+        3. Adjust macros: unused power inputs ({$MOXA.PWR.MONITOR:"<n>"}=0) and fiber thresholds per port with context macros.
+
+        ## Notes
+
+        - Fiber DDM values and some PoE values are returned by the switch as text (DisplayString); the template extracts the first number with a regular expression. Check with snmpwalk that the format on your firmware matches (e.g. Rx/Tx in dBm).
+        - Optional features are created by discovery rules, so models or configurations without them do not produce unsupported items.
+
+        ### SDS-3000 / SDS-G3000 specifics
+
+        - OIDs come from MOXA-SDSSERIES-MIB v3.3 (1.3.6.1.4.1.8691.23). The MIB file contains errors (object `SNMPService` starts with an upper-case letter, `sysDateTime` is defined twice, `userAuthFailTrap` lists the success variable). This template uses numeric OIDs, so the MIB does not need to be loaded on the Zabbix server; for trap translation in snmptrapd fix the file first or rely on the numeric OID regexes.
+        - The SDS MIB has no CPU/memory objects; the base items from SNMPv2-MIB/IF-MIB/EtherLike-MIB are kept.
+        - PoE values are returned as raw integers; the MIB does not define their units.
+      vendor:
+        name: Moxa (custom)
+        version: 8.0-1
+      groups:
+        - name: Templates/Network devices
+      items:
+        - uuid: a52bf84766fb4666bbd49afa3da00ded
+          name: ICMP ping
+          type: SIMPLE
+          key: icmpping
+          description: |
+            The host accessibility by ICMP ping.
+
+            0 - ICMP ping fails;
+            1 - ICMP ping successful.
+          valuemap:
+            name: Service state
+          tags:
+            - tag: component
+              value: health
+            - tag: component
+              value: network
+          triggers:
+            - uuid: eca7269f59c6489593484a7b7fcb3ad8
+              expression: max(/Moxa SDS-3000 SDS-G3000 by SNMP/icmpping,#3)=0
+              name: 'Moxa SDS: Unavailable by ICMP ping'
+              priority: HIGH
+              description: Last three attempts returned timeout. Please check device connectivity.
+              tags:
+                - tag: scope
+                  value: availability
+        - uuid: 77cdf4414880458e9e4f5a0f111d1ba9
+          name: ICMP loss
+          type: SIMPLE
+          key: icmppingloss
+          value_type: FLOAT
+          units: '%'
+          description: The percentage of lost packets.
+          tags:
+            - tag: component
+              value: health
+            - tag: component
+              value: network
+          triggers:
+            - uuid: b37784d880a04dda850c5a161e40e850
+              expression: min(/Moxa SDS-3000 SDS-G3000 by SNMP/icmppingloss,5m)>{$ICMP_LOSS_WARN} and min(/Moxa SDS-3000 SDS-G3000 by SNMP/icmppingloss,5m)<100
+              name: 'Moxa SDS: High ICMP ping loss'
+              opdata: 'Loss: {ITEM.LASTVALUE1}'
+              priority: WARNING
+              description: ICMP packets loss detected.
+              dependencies:
+                - name: 'Moxa SDS: Unavailable by ICMP ping'
+                  expression: max(/Moxa SDS-3000 SDS-G3000 by SNMP/icmpping,#3)=0
+              tags:
+                - tag: scope
+                  value: availability
+                - tag: scope
+                  value: performance
+        - uuid: 58d85278d67744dab452aab2a632f914
+          name: ICMP response time
+          type: SIMPLE
+          key: icmppingsec
+          value_type: FLOAT
+          units: s
+          description: The ICMP ping response time (in seconds).
+          tags:
+            - tag: component
+              value: health
+            - tag: component
+              value: network
+          triggers:
+            - uuid: eab46f1e2c4d4f7d8f362a6746122b6e
+              expression: avg(/Moxa SDS-3000 SDS-G3000 by SNMP/icmppingsec,5m)>{$ICMP_RESPONSE_TIME_WARN}
+              name: 'Moxa SDS: High ICMP ping response time'
+              opdata: 'Value: {ITEM.LASTVALUE1}'
+              priority: WARNING
+              description: Average ICMP response time is too high.
+              dependencies:
+                - name: 'Moxa SDS: High ICMP ping loss'
+                  expression: min(/Moxa SDS-3000 SDS-G3000 by SNMP/icmppingloss,5m)>{$ICMP_LOSS_WARN} and min(/Moxa SDS-3000 SDS-G3000 by SNMP/icmppingloss,5m)<100
+                - name: 'Moxa SDS: Unavailable by ICMP ping'
+                  expression: max(/Moxa SDS-3000 SDS-G3000 by SNMP/icmpping,#3)=0
+              tags:
+                - tag: scope
+                  value: availability
+                - tag: scope
+                  value: performance
+        - uuid: 9b145a53c81f44b0bece4c50e8c42836
+          name: SNMP traps (fallback)
+          type: SNMP_TRAP
+          key: snmptrap.fallback
+          value_type: LOG
+          description: The item is used to collect all SNMP traps unmatched by other snmptrap items
+          logtimefmt: hh:mm:sszyyyy/MM/dd
+          tags:
+            - tag: component
+              value: network
+        - uuid: 452831c35b3144e0816e1e0fb4b983d5
+          name: System contact details
+          type: SNMP_AGENT
+          snmp_oid: get[1.3.6.1.2.1.1.4.0]
+          key: system.contact[sysContact.0]
+          delay: 15m
+          value_type: CHAR
+          description: |
+            MIB: SNMPv2-MIB
+            The textual identification of the contact person for this managed node, together with information on how to contact this person. If no contact information is known, the value is the zero-length string.
+          inventory_link: CONTACT
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 12h
+          tags:
+            - tag: component
+              value: system
+        - uuid: e86c0ab64d4b4a08b711425a76fa9599
+          name: System description
+          type: SNMP_AGENT
+          snmp_oid: get[1.3.6.1.2.1.1.1.0]
+          key: system.descr[sysDescr.0]
+          delay: 15m
+          value_type: CHAR
+          description: |
+            MIB: SNMPv2-MIB
+            A textual description of the entity. This value should
+            include the full name and version identification of the system's hardware type, software operating-system, and
+            networking software.
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 12h
+          tags:
+            - tag: component
+              value: system
+        - uuid: 3ccdf9ee9bea4b9ca780f1d9b42a32f2
+          name: Uptime (hardware)
+          type: SNMP_AGENT
+          snmp_oid: get[1.3.6.1.2.1.25.1.1.0]
+          key: system.hw.uptime[hrSystemUptime.0]
+          delay: 30s
+          trends: '0'
+          units: uptime
+          description: |
+            MIB: HOST-RESOURCES-MIB
+            The amount of time since this host was last initialized. Note that this is different from sysUpTime in the SNMPv2-MIB [RFC1907] because sysUpTime is the uptime of the network management portion of the system.
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+              error_handler: CUSTOM_VALUE
+              error_handler_params: '0'
+            - type: MULTIPLIER
+              parameters:
+                - '0.01'
+          tags:
+            - tag: component
+              value: system
+        - uuid: f8ecce7e7f8a4dbd9f3e657d2aaf5de3
+          name: System location
+          type: SNMP_AGENT
+          snmp_oid: get[1.3.6.1.2.1.1.6.0]
+          key: system.location[sysLocation.0]
+          delay: 15m
+          value_type: CHAR
+          description: |
+            MIB: SNMPv2-MIB
+            Physical location of the node (e.g., `equipment room`, `3rd floor`). If not provided, the value is a zero-length string.
+          inventory_link: LOCATION
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 12h
+          tags:
+            - tag: component
+              value: system
+        - uuid: b56ff9dbbd6742d4a9b421d3bc14a442
+          name: System name
+          type: SNMP_AGENT
+          snmp_oid: get[1.3.6.1.2.1.1.5.0]
+          key: system.name
+          delay: 15m
+          value_type: CHAR
+          description: |
+            MIB: SNMPv2-MIB
+            An administratively-assigned name for this managed node.By convention, this is the node's fully-qualified domain name. If the name is unknown, the value is the zero-length string.
+          inventory_link: NAME
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 12h
+          tags:
+            - tag: component
+              value: system
+          triggers:
+            - uuid: e8f5679d4cbb4206aa27f02af9823df4
+              expression: last(/Moxa SDS-3000 SDS-G3000 by SNMP/system.name,#1)<>last(/Moxa SDS-3000 SDS-G3000 by SNMP/system.name,#2) and length(last(/Moxa SDS-3000 SDS-G3000 by SNMP/system.name))>0
+              name: 'Moxa SDS: System name has changed'
+              event_name: 'Moxa SDS: System name has changed (new name: {ITEM.VALUE})'
+              priority: INFO
+              description: The name of the system has changed. Acknowledge to close the problem manually.
+              manual_close: 'YES'
+              tags:
+                - tag: scope
+                  value: notice
+                - tag: scope
+                  value: security
+        - uuid: 2c84b830dcfe456aa65f31369c857eab
+          name: Uptime (network)
+          type: SNMP_AGENT
+          snmp_oid: get[1.3.6.1.2.1.1.3.0]
+          key: system.net.uptime[sysUpTime.0]
+          delay: 30s
+          trends: '0'
+          units: uptime
+          description: |
+            MIB: SNMPv2-MIB
+            Time (in hundredths of a second) since the network management portion of the system was last re-initialized.
+          preprocessing:
+            - type: MULTIPLIER
+              parameters:
+                - '0.01'
+          tags:
+            - tag: component
+              value: system
+        - uuid: e174bab5e94a4b52b25549fef0f73c37
+          name: System object ID
+          type: SNMP_AGENT
+          snmp_oid: get[1.3.6.1.2.1.1.2.0]
+          key: system.objectid[sysObjectID.0]
+          delay: 15m
+          value_type: CHAR
+          description: |
+            MIB: SNMPv2-MIB
+            The vendor's authoritative identification of the network management subsystem contained in the entity. This value is allocated within the SMI enterprises subtree (1.3.6.1.4.1) and provides an easy and unambiguous means for determining`what kind of box' is being managed.  For example, if vendor`Flintstones, Inc.' was assigned the subtree1.3.6.1.4.1.4242, it could assign the identifier 1.3.6.1.4.1.4242.1.1 to its `Fred Router'.
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 12h
+          tags:
+            - tag: component
+              value: system
+        - uuid: 976cf576dec643ba81fb01c65f5e4b24
+          name: SNMP agent availability
+          type: INTERNAL
+          key: zabbix[host,snmp,available]
+          description: |
+            Availability of SNMP checks on the host. The value of this item corresponds to availability icons in the host list.
+            Possible values:
+            0 - not available
+            1 - available
+            2 - unknown
+          valuemap:
+            name: zabbix.host.available
+          tags:
+            - tag: component
+              value: health
+            - tag: component
+              value: network
+          triggers:
+            - uuid: 0466935497344cd8adc31b842b04c0e4
+              expression: max(/Moxa SDS-3000 SDS-G3000 by SNMP/zabbix[host,snmp,available],{$SNMP.TIMEOUT})=0
+              name: 'Moxa SDS: No SNMP data collection'
+              opdata: 'Current state: {ITEM.LASTVALUE1}'
+              priority: WARNING
+              description: SNMP is not available for polling. Please check device connectivity and SNMP settings.
+              dependencies:
+                - name: 'Moxa SDS: Unavailable by ICMP ping'
+                  expression: max(/Moxa SDS-3000 SDS-G3000 by SNMP/icmpping,#3)=0
+              tags:
+                - tag: scope
+                  value: availability
+        - uuid: 824f629d21804d668f5a079a398718d7
+          name: Hardware model name
+          type: SNMP_AGENT
+          snmp_oid: get[1.3.6.1.4.1.8691.23.2.1.0]
+          key: moxa.hw.model
+          delay: 1h
+          value_type: CHAR
+          description: |-
+            MIB: MOXA-SDSSERIES-MIB
+            Model name of the switch.
+          inventory_link: MODEL
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: system
+            - tag: component
+              value: inventory
+        - uuid: 922531c6d1404af4b7d272bb3afcc757
+          name: Hardware serial number
+          type: SNMP_AGENT
+          snmp_oid: get[1.3.6.1.4.1.8691.23.2.2.0]
+          key: moxa.hw.serialnumber
+          delay: 1h
+          value_type: CHAR
+          description: |-
+            MIB: MOXA-SDSSERIES-MIB
+            Serial number of the switch.
+          inventory_link: SERIALNO_A
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: system
+            - tag: component
+              value: inventory
+          triggers:
+            - uuid: 19f2c081eb6944f49e458bc83d96a69a
+              expression: last(/Moxa SDS-3000 SDS-G3000 by SNMP/moxa.hw.serialnumber,#1)<>last(/Moxa SDS-3000 SDS-G3000 by SNMP/moxa.hw.serialnumber,#2) and length(last(/Moxa SDS-3000 SDS-G3000 by SNMP/moxa.hw.serialnumber))>0
+              name: 'Moxa SDS: Device has been replaced'
+              event_name: 'Moxa SDS: Device has been replaced (new serial number received: {ITEM.VALUE})'
+              priority: INFO
+              description: The serial number has changed. Acknowledge to close the problem manually.
+              manual_close: 'YES'
+              tags:
+                - tag: scope
+                  value: notice
+        - uuid: ffbd0a2fb1574e68a03acb25443d1617
+          name: Firmware version
+          type: SNMP_AGENT
+          snmp_oid: get[1.3.6.1.4.1.8691.23.2.3.0]
+          key: moxa.firmware.version
+          delay: 1h
+          value_type: CHAR
+          description: |-
+            MIB: MOXA-SDSSERIES-MIB
+            Firmware version of the switch.
+          inventory_link: SOFTWARE
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: system
+            - tag: component
+              value: inventory
+          triggers:
+            - uuid: fd733612839f4c349acc89a6303359ae
+              expression: last(/Moxa SDS-3000 SDS-G3000 by SNMP/moxa.firmware.version,#1)<>last(/Moxa SDS-3000 SDS-G3000 by SNMP/moxa.firmware.version,#2) and length(last(/Moxa SDS-3000 SDS-G3000 by SNMP/moxa.firmware.version))>0
+              name: 'Moxa SDS: Firmware has changed'
+              event_name: 'Moxa SDS: Firmware has changed (new version received: {ITEM.VALUE})'
+              priority: INFO
+              description: Firmware version has changed. Acknowledge to close the problem manually.
+              manual_close: 'YES'
+              tags:
+                - tag: scope
+                  value: notice
+        - uuid: 9aa097a7c5f040f79229dfe419f04b2e
+          name: Number of ports
+          type: SNMP_AGENT
+          snmp_oid: get[1.3.6.1.4.1.8691.23.2.5.0]
+          key: moxa.ports.count
+          delay: 1h
+          description: |-
+            MIB: MOXA-SDSSERIES-MIB
+            Total number of switch ports.
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: system
+            - tag: component
+              value: inventory
+        - uuid: c6fdcba7e4ad41c7bb647ebb8ebaa44e
+          name: 'Power input 1: Status'
+          type: SNMP_AGENT
+          snmp_oid: get[1.3.6.1.4.1.8691.23.7.1.0]
+          key: moxa.power.status[power1InputStatus.0]
+          description: |-
+            MIB: MOXA-SDSSERIES-MIB
+            The status of power input 1: not-present(0), present(1).
+          valuemap:
+            name: MOXA SDS power input status
+          tags:
+            - tag: component
+              value: power
+            - tag: power
+              value: '1'
+          triggers:
+            - uuid: a55e64d17a914f75aef2516619be3a74
+              expression: last(/Moxa SDS-3000 SDS-G3000 by SNMP/moxa.power.status[power1InputStatus.0])=0 and {$MOXA.PWR.MONITOR:"1"}=1
+              name: 'Moxa SDS: Power input 1 is not present'
+              opdata: 'Current state: {ITEM.LASTVALUE1}'
+              priority: AVERAGE
+              description: Power input 1 is off. If this input is intentionally unused, set {$MOXA.PWR.MONITOR:"1"} to 0.
+              tags:
+                - tag: scope
+                  value: availability
+        - uuid: 79e35bf66c084747b6d7e6296ce7da2a
+          name: 'Power input 2: Status'
+          type: SNMP_AGENT
+          snmp_oid: get[1.3.6.1.4.1.8691.23.7.2.0]
+          key: moxa.power.status[power2InputStatus.0]
+          description: |-
+            MIB: MOXA-SDSSERIES-MIB
+            The status of power input 2: not-present(0), present(1).
+          valuemap:
+            name: MOXA SDS power input status
+          tags:
+            - tag: component
+              value: power
+            - tag: power
+              value: '2'
+          triggers:
+            - uuid: dfeb451628bf4006bf2da7e1871433d8
+              expression: last(/Moxa SDS-3000 SDS-G3000 by SNMP/moxa.power.status[power2InputStatus.0])=0 and {$MOXA.PWR.MONITOR:"2"}=1
+              name: 'Moxa SDS: Power input 2 is not present'
+              opdata: 'Current state: {ITEM.LASTVALUE1}'
+              priority: AVERAGE
+              description: Power input 2 is off. If this input is intentionally unused, set {$MOXA.PWR.MONITOR:"2"} to 0.
+              tags:
+                - tag: scope
+                  value: availability
+        - uuid: 1120a80bddb9404bb281793ef1186e15
+          name: Service PROFINET IO
+          type: SNMP_AGENT
+          snmp_oid: get[1.3.6.1.4.1.8691.23.4.1.0]
+          key: moxa.service[profinetIOService.0]
+          delay: 1h
+          description: |-
+            MIB: MOXA-SDSSERIES-MIB
+            Service status of PROFINET IO.
+          valuemap:
+            name: MOXA SDS enabled
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: application
+        - uuid: 6b180c78c33a4541bde878131db0fefb
+          name: Service Modbus TCP
+          type: SNMP_AGENT
+          snmp_oid: get[1.3.6.1.4.1.8691.23.4.2.0]
+          key: moxa.service[modbusTCPService.0]
+          delay: 1h
+          description: |-
+            MIB: MOXA-SDSSERIES-MIB
+            Service status of Modbus TCP.
+          valuemap:
+            name: MOXA SDS enabled
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: application
+        - uuid: 414e016504c74b9dbf5e548541e62099
+          name: Service EtherNet/IP
+          type: SNMP_AGENT
+          snmp_oid: get[1.3.6.1.4.1.8691.23.4.3.0]
+          key: moxa.service[etherNetIPService.0]
+          delay: 1h
+          description: |-
+            MIB: MOXA-SDSSERIES-MIB
+            Service status of EtherNet/IP.
+          valuemap:
+            name: MOXA SDS enabled
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: application
+        - uuid: 9f6ecffdf9584a1382612943ac19c9f0
+          name: 'Spanning tree: This switch is root'
+          type: SNMP_AGENT
+          snmp_oid: get[1.3.6.1.4.1.8691.23.8.13.3.1.0]
+          key: moxa.stp.root[spanningTreeRoot.0]
+          delay: 5m
+          description: |-
+            MIB: MOXA-SDSSERIES-MIB
+            Whether this switch is the spanning tree root bridge.
+          valuemap:
+            name: MOXA SDS no yes
+          tags:
+            - tag: component
+              value: redundancy
+          triggers:
+            - uuid: bb575fa3d6dc432eafb90bd8ba536b3f
+              expression: last(/Moxa SDS-3000 SDS-G3000 by SNMP/moxa.stp.root[spanningTreeRoot.0],#1)<>last(/Moxa SDS-3000 SDS-G3000 by SNMP/moxa.stp.root[spanningTreeRoot.0],#2)
+              name: 'Moxa SDS: Spanning tree root role has changed'
+              opdata: 'Is root: {ITEM.LASTVALUE1}'
+              priority: INFO
+              description: The switch became or stopped being the spanning tree root. Acknowledge to close the problem manually.
+              manual_close: 'YES'
+              tags:
+                - tag: scope
+                  value: notice
+        - uuid: b7c8acffabd54f00ae82cfec8d369cf4
+          name: Active redundancy protocol
+          type: SNMP_AGENT
+          snmp_oid: get[1.3.6.1.4.1.8691.23.8.13.4.0]
+          key: moxa.redundancy.active[activeProtocolOfRedundancy.0]
+          delay: 15m
+          description: |-
+            MIB: MOXA-SDSSERIES-MIB
+            The active redundancy protocol of the switch.
+          valuemap:
+            name: MOXA SDS redundancy protocol
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: redundancy
+        - uuid: f2a73491d3e3427ea05f4a8302fc2a14
+          name: 'SNMP trap: Configuration change'
+          type: SNMP_TRAP
+          key: snmptrap["\b(8691\.23\.0\.(1|10)|configChangeTrap|configImportTrap)\b"]
+          value_type: LOG
+          description: |-
+            MIB: MOXA-SDSSERIES-MIB
+            configChangeTrap, configImportTrap.
+          logtimefmt: hh:mm:sszyyyy/MM/dd
+          tags:
+            - tag: component
+              value: system
+            - tag: component
+              value: snmptrap
+          triggers:
+            - uuid: ff2dbabf850a417599bd4e933f04bafd
+              expression: nodata(/Moxa SDS-3000 SDS-G3000 by SNMP/snmptrap["\b(8691\.23\.0\.(1|10)|configChangeTrap|configImportTrap)\b"],{$MOXA.TRAP.WINDOW})=0
+              name: 'Moxa SDS: Configuration changed (SNMP trap)'
+              opdata: 'Last trap: {ITEM.LASTVALUE1}'
+              priority: INFO
+              description: The configuration was changed or imported. The problem closes automatically when no new trap of this kind arrives within {$MOXA.TRAP.WINDOW}, or can be closed manually.
+              manual_close: 'YES'
+              tags:
+                - tag: scope
+                  value: notice
+        - uuid: 43990286fdf64d9b9d85bca0a904ec72
+          name: 'SNMP trap: Power input change'
+          type: SNMP_TRAP
+          key: snmptrap["\b(8691\.23\.0\.[23]|power[12]Trap)\b"]
+          value_type: LOG
+          description: |-
+            MIB: MOXA-SDSSERIES-MIB
+            power1Trap, power2Trap (on2off(2) / off2on(3)). The polled power input items are authoritative.
+          logtimefmt: hh:mm:sszyyyy/MM/dd
+          tags:
+            - tag: component
+              value: power
+            - tag: component
+              value: snmptrap
+          triggers:
+            - uuid: f31970eb74de49e6915d8f891f9d8d27
+              expression: nodata(/Moxa SDS-3000 SDS-G3000 by SNMP/snmptrap["\b(8691\.23\.0\.[23]|power[12]Trap)\b"],{$MOXA.TRAP.WINDOW})=0
+              name: 'Moxa SDS: Power input changed state (SNMP trap)'
+              opdata: 'Last trap: {ITEM.LASTVALUE1}'
+              priority: WARNING
+              description: A power input changed state (on to off or off to on). The problem closes automatically when no new trap of this kind arrives within {$MOXA.TRAP.WINDOW}, or can be closed manually.
+              manual_close: 'YES'
+              tags:
+                - tag: scope
+                  value: notice
+        - uuid: 9ddb38dde5e146918d1eddf2cb7a4dda
+          name: 'SNMP trap: LLDP table change'
+          type: SNMP_TRAP
+          key: snmptrap["\b(8691\.23\.0\.4|lldpChgTrap)\b"]
+          value_type: LOG
+          description: |-
+            MIB: MOXA-SDSSERIES-MIB
+            lldpChgTrap.
+          logtimefmt: hh:mm:sszyyyy/MM/dd
+          tags:
+            - tag: component
+              value: network
+            - tag: component
+              value: snmptrap
+        - uuid: 8e4b8d337cde4ac68d0d013d8e45a273
+          name: 'SNMP trap: ABC-02 USB event'
+          type: SNMP_TRAP
+          key: snmptrap["\b(8691\.23\.0\.5|abc02WarningTrap)\b"]
+          value_type: LOG
+          description: |-
+            MIB: MOXA-SDSSERIES-MIB
+            abc02WarningTrap (ABC-02 configuration backup tool).
+          logtimefmt: hh:mm:sszyyyy/MM/dd
+          tags:
+            - tag: component
+              value: system
+            - tag: component
+              value: snmptrap
+          triggers:
+            - uuid: 3e70ddbef9354b33b7e7001639a6de78
+              expression: nodata(/Moxa SDS-3000 SDS-G3000 by SNMP/snmptrap["\b(8691\.23\.0\.5|abc02WarningTrap)\b"],{$MOXA.TRAP.WINDOW})=0
+              name: 'Moxa SDS: ABC-02 event (SNMP trap)'
+              opdata: 'Last trap: {ITEM.LASTVALUE1}'
+              priority: INFO
+              description: ABC-02 attached/detached or backup/restore error. The problem closes automatically when no new trap of this kind arrives within {$MOXA.TRAP.WINDOW}, or can be closed manually.
+              manual_close: 'YES'
+              tags:
+                - tag: scope
+                  value: notice
+        - uuid: 6be12c310691407189c3665b873f0706
+          name: 'SNMP trap: Authentication failure'
+          type: SNMP_TRAP
+          key: snmptrap["\b(8691\.23\.0\.7|userAuthFailTrap)\b"]
+          value_type: LOG
+          description: |-
+            MIB: MOXA-SDSSERIES-MIB
+            userAuthFailTrap.
+          logtimefmt: hh:mm:sszyyyy/MM/dd
+          tags:
+            - tag: component
+              value: security
+            - tag: component
+              value: snmptrap
+          triggers:
+            - uuid: 8e124632304c4640bbc3348378d0c80b
+              expression: nodata(/Moxa SDS-3000 SDS-G3000 by SNMP/snmptrap["\b(8691\.23\.0\.7|userAuthFailTrap)\b"],{$MOXA.TRAP.WINDOW})=0
+              name: 'Moxa SDS: Authentication failure (SNMP trap)'
+              opdata: 'Last trap: {ITEM.LASTVALUE1}'
+              priority: WARNING
+              description: A login attempt to the switch failed. The problem closes automatically when no new trap of this kind arrives within {$MOXA.TRAP.WINDOW}, or can be closed manually.
+              manual_close: 'YES'
+              tags:
+                - tag: scope
+                  value: notice
+        - uuid: 6cf332220f1b41bfa8b1a5ac1edad732
+          name: 'SNMP trap: Account change'
+          type: SNMP_TRAP
+          key: snmptrap["\b(8691\.23\.0\.9|userInfoChgTrap)\b"]
+          value_type: LOG
+          description: |-
+            MIB: MOXA-SDSSERIES-MIB
+            userInfoChgTrap.
+          logtimefmt: hh:mm:sszyyyy/MM/dd
+          tags:
+            - tag: component
+              value: security
+            - tag: component
+              value: snmptrap
+          triggers:
+            - uuid: f737bfc197794f46890143fcdaac4706
+              expression: nodata(/Moxa SDS-3000 SDS-G3000 by SNMP/snmptrap["\b(8691\.23\.0\.9|userInfoChgTrap)\b"],{$MOXA.TRAP.WINDOW})=0
+              name: 'Moxa SDS: Account information changed (SNMP trap)'
+              opdata: 'Last trap: {ITEM.LASTVALUE1}'
+              priority: INFO
+              description: Account information has been changed. The problem closes automatically when no new trap of this kind arrives within {$MOXA.TRAP.WINDOW}, or can be closed manually.
+              manual_close: 'YES'
+              tags:
+                - tag: scope
+                  value: notice
+        - uuid: 5745a66b24ce45849d2e6753235c6040
+          name: 'SNMP trap: Event log capacity'
+          type: SNMP_TRAP
+          key: snmptrap["\b(8691\.23\.0\.8|loggingCapacityTrap)\b"]
+          value_type: LOG
+          description: |-
+            MIB: MOXA-SDSSERIES-MIB
+            loggingCapacityTrap.
+          logtimefmt: hh:mm:sszyyyy/MM/dd
+          tags:
+            - tag: component
+              value: system
+            - tag: component
+              value: snmptrap
+          triggers:
+            - uuid: 5fa39150c4584eeaaa59ae706b14e4d5
+              expression: nodata(/Moxa SDS-3000 SDS-G3000 by SNMP/snmptrap["\b(8691\.23\.0\.8|loggingCapacityTrap)\b"],{$MOXA.TRAP.WINDOW})=0
+              name: 'Moxa SDS: Event log capacity threshold reached (SNMP trap)'
+              opdata: 'Last trap: {ITEM.LASTVALUE1}'
+              priority: WARNING
+              description: The event log is over its capacity threshold. The problem closes automatically when no new trap of this kind arrives within {$MOXA.TRAP.WINDOW}, or can be closed manually.
+              manual_close: 'YES'
+              tags:
+                - tag: scope
+                  value: notice
+        - uuid: 5c30a1b04fe54c3aa8bff5016c82e3de
+          name: 'SNMP trap: Fiber warning'
+          type: SNMP_TRAP
+          key: snmptrap["\b(8691\.23\.0\.11|fiberWarningTrap)\b"]
+          value_type: LOG
+          description: |-
+            MIB: MOXA-SDSSERIES-MIB
+            fiberWarningTrap.
+          logtimefmt: hh:mm:sszyyyy/MM/dd
+          tags:
+            - tag: component
+              value: fiber
+            - tag: component
+              value: snmptrap
+          triggers:
+            - uuid: 4ec5a65e9221493698dc2bea7ac535d0
+              expression: nodata(/Moxa SDS-3000 SDS-G3000 by SNMP/snmptrap["\b(8691\.23\.0\.11|fiberWarningTrap)\b"],{$MOXA.TRAP.WINDOW})=0
+              name: 'Moxa SDS: Fiber warning (SNMP trap)'
+              opdata: 'Last trap: {ITEM.LASTVALUE1}'
+              priority: WARNING
+              description: An SFP module exceeded its DDM threshold. The problem closes automatically when no new trap of this kind arrives within {$MOXA.TRAP.WINDOW}, or can be closed manually.
+              manual_close: 'YES'
+              tags:
+                - tag: scope
+                  value: notice
+        - uuid: cbc999ac92dd44408c1778c6fdc7e349
+          name: 'SNMP trap: MRP multiple managers'
+          type: SNMP_TRAP
+          key: snmptrap["\b(8691\.23\.0\.12|mrpMultiManagersTrap)\b"]
+          value_type: LOG
+          description: |-
+            MIB: MOXA-SDSSERIES-MIB
+            mrpMultiManagersTrap.
+          logtimefmt: hh:mm:sszyyyy/MM/dd
+          tags:
+            - tag: component
+              value: redundancy
+            - tag: component
+              value: snmptrap
+          triggers:
+            - uuid: 59810eda8fd9420db15e2e446d0d512f
+              expression: nodata(/Moxa SDS-3000 SDS-G3000 by SNMP/snmptrap["\b(8691\.23\.0\.12|mrpMultiManagersTrap)\b"],{$MOXA.TRAP.WINDOW})=0
+              name: 'Moxa SDS: MRP multiple ring managers detected (SNMP trap)'
+              opdata: 'Last trap: {ITEM.LASTVALUE1}'
+              priority: WARNING
+              description: More than one MRP manager was detected in the ring. The problem closes automatically when no new trap of this kind arrives within {$MOXA.TRAP.WINDOW}, or can be closed manually.
+              manual_close: 'YES'
+              tags:
+                - tag: scope
+                  value: notice
+        - uuid: 89f42bfc19804d9f98782c7762363de6
+          name: 'SNMP trap: MRP ring open'
+          type: SNMP_TRAP
+          key: snmptrap["\b(8691\.23\.0\.13|mrpRingOpenTrap)\b"]
+          value_type: LOG
+          description: |-
+            MIB: MOXA-SDSSERIES-MIB
+            mrpRingOpenTrap.
+          logtimefmt: hh:mm:sszyyyy/MM/dd
+          tags:
+            - tag: component
+              value: redundancy
+            - tag: component
+              value: snmptrap
+          triggers:
+            - uuid: e9e10b2802e5447cac6fa02d15e03882
+              expression: nodata(/Moxa SDS-3000 SDS-G3000 by SNMP/snmptrap["\b(8691\.23\.0\.13|mrpRingOpenTrap)\b"],{$MOXA.TRAP.WINDOW})=0
+              name: 'Moxa SDS: MRP ring is open (SNMP trap)'
+              opdata: 'Last trap: {ITEM.LASTVALUE1}'
+              priority: HIGH
+              description: The MRP ring status changed to open - redundancy lost. The problem closes automatically when no new trap of this kind arrives within {$MOXA.TRAP.WINDOW}, or can be closed manually.
+              manual_close: 'YES'
+              tags:
+                - tag: scope
+                  value: notice
+        - uuid: 7f24b19aa9c4457d9609ccef02de9af1
+          name: 'SNMP trap: PoE warning'
+          type: SNMP_TRAP
+          key: snmptrap["\b(8691\.23\.0\.16|poeWarningTrap)\b"]
+          value_type: LOG
+          description: |-
+            MIB: MOXA-SDSSERIES-MIB
+            poeWarningTrap (over-current, PD check fail, budget/threshold exceeded, PSE faults, power on/off).
+          logtimefmt: hh:mm:sszyyyy/MM/dd
+          tags:
+            - tag: component
+              value: poe
+            - tag: component
+              value: snmptrap
+          triggers:
+            - uuid: 1f1e8c4a25454b609cea8dddfc87cea5
+              expression: nodata(/Moxa SDS-3000 SDS-G3000 by SNMP/snmptrap["\b(8691\.23\.0\.16|poeWarningTrap)\b"],{$MOXA.TRAP.WINDOW})=0
+              name: 'Moxa SDS: PoE warning (SNMP trap)'
+              opdata: 'Last trap: {ITEM.LASTVALUE1}'
+              priority: WARNING
+              description: The PoE subsystem reported an event. The problem closes automatically when no new trap of this kind arrives within {$MOXA.TRAP.WINDOW}, or can be closed manually.
+              manual_close: 'YES'
+              tags:
+                - tag: scope
+                  value: notice
+      discovery_rules:
+        - uuid: 95fd599e025743cba8629f17a346bc7f
+          name: Network interfaces discovery
+          type: SNMP_AGENT
+          snmp_oid: discovery[{#IFOPERSTATUS},1.3.6.1.2.1.2.2.1.8,{#IFADMINSTATUS},1.3.6.1.2.1.2.2.1.7,{#IFALIAS},1.3.6.1.2.1.31.1.1.1.18,{#IFNAME},1.3.6.1.2.1.31.1.1.1.1,{#IFDESCR},1.3.6.1.2.1.2.2.1.2,{#IFTYPE},1.3.6.1.2.1.2.2.1.3]
+          key: net.if.discovery
+          delay: 1h
+          filter:
+            evaltype: AND
+            conditions:
+              - macro: '{#IFADMINSTATUS}'
+                value: '{$NET.IF.IFADMINSTATUS.MATCHES}'
+              - macro: '{#IFADMINSTATUS}'
+                value: '{$NET.IF.IFADMINSTATUS.NOT_MATCHES}'
+                operator: NOT_MATCHES_REGEX
+              - macro: '{#IFALIAS}'
+                value: '{$NET.IF.IFALIAS.MATCHES}'
+              - macro: '{#IFALIAS}'
+                value: '{$NET.IF.IFALIAS.NOT_MATCHES}'
+                operator: NOT_MATCHES_REGEX
+              - macro: '{#IFDESCR}'
+                value: '{$NET.IF.IFDESCR.MATCHES}'
+              - macro: '{#IFDESCR}'
+                value: '{$NET.IF.IFDESCR.NOT_MATCHES}'
+                operator: NOT_MATCHES_REGEX
+              - macro: '{#IFNAME}'
+                value: '{$NET.IF.IFNAME.MATCHES}'
+              - macro: '{#IFNAME}'
+                value: '{$NET.IF.IFNAME.NOT_MATCHES}'
+                operator: NOT_MATCHES_REGEX
+              - macro: '{#IFOPERSTATUS}'
+                value: '{$NET.IF.IFOPERSTATUS.MATCHES}'
+              - macro: '{#IFOPERSTATUS}'
+                value: '{$NET.IF.IFOPERSTATUS.NOT_MATCHES}'
+                operator: NOT_MATCHES_REGEX
+              - macro: '{#IFTYPE}'
+                value: '{$NET.IF.IFTYPE.MATCHES}'
+              - macro: '{#IFTYPE}'
+                value: '{$NET.IF.IFTYPE.NOT_MATCHES}'
+                operator: NOT_MATCHES_REGEX
+          description: Discovering interfaces from IF-MIB.
+          item_prototypes:
+            - uuid: 4b329cec7adc4ebf8a9a204d5568cd85
+              name: 'Interface {#IFNAME}({#IFALIAS}): Inbound packets discarded'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.2.1.2.2.1.13.{#SNMPINDEX}]
+              key: net.if.in.discards[ifInDiscards.{#SNMPINDEX}]
+              delay: 3m
+              description: |
+                MIB: IF-MIB
+                The number of inbound packets which were chosen to be discarded
+                even though no errors had been detected to prevent their being deliverable to a higher-layer protocol.
+                One possible reason for discarding such a packet could be to free up buffer space.
+                Discontinuities in the value of this counter can occur at re-initialization of the management system,
+                and at other times as indicated by the value of ifCounterDiscontinuityTime.
+              preprocessing:
+                - type: CHANGE_PER_SECOND
+              tags:
+                - tag: component
+                  value: network
+                - tag: description
+                  value: '{#IFALIAS}'
+                - tag: interface
+                  value: '{#IFNAME}'
+            - uuid: dfa6de6fe5e245598ea3a6a797cd8bd3
+              name: 'Interface {#IFNAME}({#IFALIAS}): Inbound packets with errors'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.2.1.2.2.1.14.{#SNMPINDEX}]
+              key: net.if.in.errors[ifInErrors.{#SNMPINDEX}]
+              delay: 3m
+              description: |
+                MIB: IF-MIB
+                For packet-oriented interfaces, the number of inbound packets that contained errors preventing them from being deliverable to a higher-layer protocol.  For character-oriented or fixed-length interfaces, the number of inbound transmission units that contained errors preventing them from being deliverable to a higher-layer protocol. Discontinuities in the value of this counter can occur at re-initialization of the management system, and at other times as indicated by the value of ifCounterDiscontinuityTime.
+              preprocessing:
+                - type: CHANGE_PER_SECOND
+              tags:
+                - tag: component
+                  value: network
+                - tag: description
+                  value: '{#IFALIAS}'
+                - tag: interface
+                  value: '{#IFNAME}'
+            - uuid: c1cdb5735e46417fa4d4ce56507fc270
+              name: 'Interface {#IFNAME}({#IFALIAS}): Bits received'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.2.1.2.2.1.10.{#SNMPINDEX}]
+              key: net.if.in[ifInOctets.{#SNMPINDEX}]
+              delay: 3m
+              units: bps
+              description: |
+                MIB: IF-MIB
+                The total number of octets received on the interface,including framing characters. Discontinuities in the value of this counter can occur at re-initialization of the management system, and another times as indicated by the value of ifCounterDiscontinuityTime.
+              preprocessing:
+                - type: CHANGE_PER_SECOND
+                - type: MULTIPLIER
+                  parameters:
+                    - '8'
+              tags:
+                - tag: component
+                  value: network
+                - tag: description
+                  value: '{#IFALIAS}'
+                - tag: interface
+                  value: '{#IFNAME}'
+            - uuid: cd4d5767d713471ab1eeb7e7bd4a7e9a
+              name: 'Interface {#IFNAME}({#IFALIAS}): Outbound packets discarded'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.2.1.2.2.1.19.{#SNMPINDEX}]
+              key: net.if.out.discards[ifOutDiscards.{#SNMPINDEX}]
+              delay: 3m
+              description: |
+                MIB: IF-MIB
+                The number of outbound packets which were chosen to be discarded
+                even though no errors had been detected to prevent their being deliverable to a higher-layer protocol.
+                One possible reason for discarding such a packet could be to free up buffer space.
+                Discontinuities in the value of this counter can occur at re-initialization of the management system,
+                and at other times as indicated by the value of ifCounterDiscontinuityTime.
+              preprocessing:
+                - type: CHANGE_PER_SECOND
+              tags:
+                - tag: component
+                  value: network
+                - tag: description
+                  value: '{#IFALIAS}'
+                - tag: interface
+                  value: '{#IFNAME}'
+            - uuid: 3625d1082da54e6a9626e76e6aa72596
+              name: 'Interface {#IFNAME}({#IFALIAS}): Outbound packets with errors'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.2.1.2.2.1.20.{#SNMPINDEX}]
+              key: net.if.out.errors[ifOutErrors.{#SNMPINDEX}]
+              delay: 3m
+              description: |
+                MIB: IF-MIB
+                For packet-oriented interfaces, the number of outbound packets that contained errors preventing them from being deliverable to a higher-layer protocol.  For character-oriented or fixed-length interfaces, the number of outbound transmission units that contained errors preventing them from being deliverable to a higher-layer protocol. Discontinuities in the value of this counter can occur at re-initialization of the management system, and at other times as indicated by the value of ifCounterDiscontinuityTime.
+              preprocessing:
+                - type: CHANGE_PER_SECOND
+              tags:
+                - tag: component
+                  value: network
+                - tag: description
+                  value: '{#IFALIAS}'
+                - tag: interface
+                  value: '{#IFNAME}'
+            - uuid: d6eb032c18bd4a25b66f43ddf3ded1aa
+              name: 'Interface {#IFNAME}({#IFALIAS}): Bits sent'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.2.1.2.2.1.16.{#SNMPINDEX}]
+              key: net.if.out[ifOutOctets.{#SNMPINDEX}]
+              delay: 3m
+              units: bps
+              description: |
+                MIB: IF-MIB
+                The total number of octets transmitted out of the interface, including framing characters. Discontinuities in the value of this counter can occur at re-initialization of the management system, and at other times as indicated by the value of ifCounterDiscontinuityTime.
+              preprocessing:
+                - type: CHANGE_PER_SECOND
+                - type: MULTIPLIER
+                  parameters:
+                    - '8'
+              tags:
+                - tag: component
+                  value: network
+                - tag: description
+                  value: '{#IFALIAS}'
+                - tag: interface
+                  value: '{#IFNAME}'
+            - uuid: dcaaebece0c64e1dba49e9016b9c8a76
+              name: 'Interface {#IFNAME}({#IFALIAS}): Speed'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.2.1.2.2.1.5.{#SNMPINDEX}]
+              key: net.if.speed[ifSpeed.{#SNMPINDEX}]
+              delay: 5m
+              trends: '0'
+              units: bps
+              description: |
+                MIB: IF-MIB
+                An estimate of the interface's current bandwidth in bits per second.
+                For interfaces which do not vary in bandwidth or for those where no accurate estimation can be made,
+                this object should contain the nominal bandwidth.
+                If the bandwidth of the interface is greater than the maximum value reportable by this object then
+                this object should report its maximum value (4,294,967,295) and ifHighSpeed must be used to report the interface's speed.
+                For a sub-layer which has no concept of bandwidth, this object should be zero.
+              tags:
+                - tag: component
+                  value: network
+                - tag: description
+                  value: '{#IFALIAS}'
+                - tag: interface
+                  value: '{#IFNAME}'
+            - uuid: 9a76495036ec4ae2b59fadf8f3cd905b
+              name: 'Interface {#IFNAME}({#IFALIAS}): Operational status'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.2.1.2.2.1.8.{#SNMPINDEX}]
+              key: net.if.status[ifOperStatus.{#SNMPINDEX}]
+              trends: '0'
+              description: |
+                MIB: IF-MIB
+                The current operational state of the interface.
+                - The testing(3) state indicates that no operational packet scan be passed
+                - If ifAdminStatus is down(2) then ifOperStatus should be down(2)
+                - If ifAdminStatus is changed to up(1) then ifOperStatus should change to up(1) if the interface is ready to transmit and receive network traffic
+                - It should change todormant(5) if the interface is waiting for external actions (such as a serial line waiting for an incoming connection)
+                - It should remain in the down(2) state if and only if there is a fault that prevents it from going to the up(1) state
+                - It should remain in the notPresent(6) state if the interface has missing(typically, hardware) components.
+              valuemap:
+                name: IF-MIB::ifOperStatus
+              tags:
+                - tag: component
+                  value: network
+                - tag: description
+                  value: '{#IFALIAS}'
+                - tag: interface
+                  value: '{#IFNAME}'
+              trigger_prototypes:
+                - uuid: b30cbd43f26c4d6980cb0074ae6401b9
+                  expression: '{$IFCONTROL:"{#IFNAME}"}=1 and last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.status[ifOperStatus.{#SNMPINDEX}])=2 and (last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.status[ifOperStatus.{#SNMPINDEX}],#1)<>last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.status[ifOperStatus.{#SNMPINDEX}],#2))'
+                  recovery_mode: RECOVERY_EXPRESSION
+                  recovery_expression: last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.status[ifOperStatus.{#SNMPINDEX}])<>2 or {$IFCONTROL:"{#IFNAME}"}=0
+                  name: 'Moxa SDS: Interface {#IFNAME}({#IFALIAS}): Link down'
+                  opdata: 'Current state: {ITEM.LASTVALUE1}'
+                  priority: AVERAGE
+                  description: |
+                    This trigger expression works as follows:
+                    1. It can be triggered if the operations status is down.
+                    2. `{$IFCONTROL:"{#IFNAME}"}=1` - a user can redefine the context macro to "0", marking this interface as not important. No new trigger will be fired if this interface is down.
+                    3. `{TEMPLATE_NAME:METRIC.diff()}=1` - the trigger fires only if the operational status was up to (1) sometime before (so, does not fire for "eternal off" interfaces.)
+
+                    WARNING: if closed manually - it will not fire again on the next poll, because of .diff.
+                  manual_close: 'YES'
+                  tags:
+                    - tag: scope
+                      value: availability
+            - uuid: 222b68cf529c4565b813d92dc5d367de
+              name: 'Interface {#IFNAME}({#IFALIAS}): Interface type'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.2.1.2.2.1.3.{#SNMPINDEX}]
+              key: net.if.type[ifType.{#SNMPINDEX}]
+              delay: 1h
+              trends: '0'
+              description: |
+                MIB: IF-MIB
+                The type of interface.
+                Additional values for ifType are assigned by the Internet Assigned Numbers Authority (IANA),
+                through updating the syntax of the IANAifType textual convention.
+              valuemap:
+                name: IF-MIB::ifType
+              preprocessing:
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1d
+              tags:
+                - tag: component
+                  value: network
+                - tag: description
+                  value: '{#IFALIAS}'
+                - tag: interface
+                  value: '{#IFNAME}'
+          trigger_prototypes:
+            - uuid: 47a5847c8d5d4558824a4a9e9b3d8025
+              expression: |
+                change(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.speed[ifSpeed.{#SNMPINDEX}])<0 and last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.speed[ifSpeed.{#SNMPINDEX}])>0
+                and (
+                last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.type[ifType.{#SNMPINDEX}])=6 or
+                last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.type[ifType.{#SNMPINDEX}])=7 or
+                last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.type[ifType.{#SNMPINDEX}])=11 or
+                last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.type[ifType.{#SNMPINDEX}])=62 or
+                last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.type[ifType.{#SNMPINDEX}])=69 or
+                last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.type[ifType.{#SNMPINDEX}])=117
+                )
+                and
+                (last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.status[ifOperStatus.{#SNMPINDEX}])<>2)
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: |
+                (change(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.speed[ifSpeed.{#SNMPINDEX}])>0 and last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.speed[ifSpeed.{#SNMPINDEX}],#2)>0) or
+                (last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.status[ifOperStatus.{#SNMPINDEX}])=2)
+              name: 'Moxa SDS: Interface {#IFNAME}({#IFALIAS}): Ethernet has changed to lower speed than it was before'
+              opdata: 'Current reported speed: {ITEM.LASTVALUE1}'
+              priority: INFO
+              description: This Ethernet connection has transitioned down from its known maximum speed. This might be a sign of autonegotiation issues. Acknowledge to close the problem manually.
+              manual_close: 'YES'
+              dependencies:
+                - name: 'Moxa SDS: Interface {#IFNAME}({#IFALIAS}): Link down'
+                  expression: '{$IFCONTROL:"{#IFNAME}"}=1 and last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.status[ifOperStatus.{#SNMPINDEX}])=2 and (last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.status[ifOperStatus.{#SNMPINDEX}],#1)<>last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.status[ifOperStatus.{#SNMPINDEX}],#2))'
+                  recovery_expression: last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.status[ifOperStatus.{#SNMPINDEX}])<>2 or {$IFCONTROL:"{#IFNAME}"}=0
+              tags:
+                - tag: scope
+                  value: performance
+            - uuid: c083a1875ef4417f8957fd549d9e0f53
+              expression: |
+                (avg(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.in[ifInOctets.{#SNMPINDEX}],15m)>({$IF.UTIL.MAX:"{#IFNAME}"}/100)*last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.speed[ifSpeed.{#SNMPINDEX}]) or
+                avg(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.out[ifOutOctets.{#SNMPINDEX}],15m)>({$IF.UTIL.MAX:"{#IFNAME}"}/100)*last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.speed[ifSpeed.{#SNMPINDEX}])) and
+                last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.speed[ifSpeed.{#SNMPINDEX}])>0
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: |
+                avg(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.in[ifInOctets.{#SNMPINDEX}],15m)<(({$IF.UTIL.MAX:"{#IFNAME}"}-3)/100)*last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.speed[ifSpeed.{#SNMPINDEX}]) and
+                avg(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.out[ifOutOctets.{#SNMPINDEX}],15m)<(({$IF.UTIL.MAX:"{#IFNAME}"}-3)/100)*last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.speed[ifSpeed.{#SNMPINDEX}])
+              name: 'Moxa SDS: Interface {#IFNAME}({#IFALIAS}): High bandwidth usage'
+              event_name: 'Moxa SDS: Interface {#IFNAME}({#IFALIAS}): High bandwidth usage (>{$IF.UTIL.MAX:"{#IFNAME}"}%)'
+              opdata: 'In: {ITEM.LASTVALUE1}, out: {ITEM.LASTVALUE3}, speed: {ITEM.LASTVALUE2}'
+              priority: WARNING
+              description: The utilization of the network interface is close to its estimated maximum bandwidth.
+              manual_close: 'YES'
+              dependencies:
+                - name: 'Moxa SDS: Interface {#IFNAME}({#IFALIAS}): Link down'
+                  expression: '{$IFCONTROL:"{#IFNAME}"}=1 and last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.status[ifOperStatus.{#SNMPINDEX}])=2 and (last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.status[ifOperStatus.{#SNMPINDEX}],#1)<>last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.status[ifOperStatus.{#SNMPINDEX}],#2))'
+                  recovery_expression: last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.status[ifOperStatus.{#SNMPINDEX}])<>2 or {$IFCONTROL:"{#IFNAME}"}=0
+              tags:
+                - tag: scope
+                  value: performance
+            - uuid: f8b0af474492496c87691c040a3b555e
+              expression: |
+                min(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.in.errors[ifInErrors.{#SNMPINDEX}],5m)>{$IF.ERRORS.WARN:"{#IFNAME}"}
+                or min(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.out.errors[ifOutErrors.{#SNMPINDEX}],5m)>{$IF.ERRORS.WARN:"{#IFNAME}"}
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: |
+                max(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.in.errors[ifInErrors.{#SNMPINDEX}],5m)<{$IF.ERRORS.WARN:"{#IFNAME}"}*0.8
+                and max(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.out.errors[ifOutErrors.{#SNMPINDEX}],5m)<{$IF.ERRORS.WARN:"{#IFNAME}"}*0.8
+              name: 'Moxa SDS: Interface {#IFNAME}({#IFALIAS}): High error rate'
+              event_name: 'Moxa SDS: Interface {#IFNAME}({#IFALIAS}): High error rate (>{$IF.ERRORS.WARN:"{#IFNAME}"} for 5m)'
+              opdata: 'errors in: {ITEM.LASTVALUE1}, errors out: {ITEM.LASTVALUE2}'
+              priority: WARNING
+              description: It recovers when it is below 80% of the `{$IF.ERRORS.WARN:"{#IFNAME}"}` threshold.
+              manual_close: 'YES'
+              dependencies:
+                - name: 'Moxa SDS: Interface {#IFNAME}({#IFALIAS}): Link down'
+                  expression: '{$IFCONTROL:"{#IFNAME}"}=1 and last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.status[ifOperStatus.{#SNMPINDEX}])=2 and (last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.status[ifOperStatus.{#SNMPINDEX}],#1)<>last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.status[ifOperStatus.{#SNMPINDEX}],#2))'
+                  recovery_expression: last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.status[ifOperStatus.{#SNMPINDEX}])<>2 or {$IFCONTROL:"{#IFNAME}"}=0
+              tags:
+                - tag: scope
+                  value: performance
+          graph_prototypes:
+            - uuid: af9a0ac5a915480989c390819dc3fbb7
+              name: 'Interface {#IFNAME}({#IFALIAS}): Network traffic'
+              graph_items:
+                - drawtype: GRADIENT_LINE
+                  color: 199C0D
+                  item:
+                    host: Moxa SDS-3000 SDS-G3000 by SNMP
+                    key: net.if.in[ifInOctets.{#SNMPINDEX}]
+                - sortorder: '1'
+                  drawtype: BOLD_LINE
+                  color: F63100
+                  item:
+                    host: Moxa SDS-3000 SDS-G3000 by SNMP
+                    key: net.if.out[ifOutOctets.{#SNMPINDEX}]
+                - sortorder: '2'
+                  color: 00611C
+                  yaxisside: RIGHT
+                  item:
+                    host: Moxa SDS-3000 SDS-G3000 by SNMP
+                    key: net.if.out.errors[ifOutErrors.{#SNMPINDEX}]
+                - sortorder: '3'
+                  color: F7941D
+                  yaxisside: RIGHT
+                  item:
+                    host: Moxa SDS-3000 SDS-G3000 by SNMP
+                    key: net.if.in.errors[ifInErrors.{#SNMPINDEX}]
+                - sortorder: '4'
+                  color: FC6EA3
+                  yaxisside: RIGHT
+                  item:
+                    host: Moxa SDS-3000 SDS-G3000 by SNMP
+                    key: net.if.out.discards[ifOutDiscards.{#SNMPINDEX}]
+                - sortorder: '5'
+                  color: 6C59DC
+                  yaxisside: RIGHT
+                  item:
+                    host: Moxa SDS-3000 SDS-G3000 by SNMP
+                    key: net.if.in.discards[ifInDiscards.{#SNMPINDEX}]
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 4h
+        - uuid: c7eaf033a13c423f8dd61377304261b7
+          name: EtherLike-MIB Discovery
+          type: SNMP_AGENT
+          snmp_oid: discovery[{#SNMPVALUE},1.3.6.1.2.1.10.7.2.1.19,{#IFOPERSTATUS},1.3.6.1.2.1.2.2.1.8,{#IFALIAS},1.3.6.1.2.1.31.1.1.1.18,{#IFNAME},1.3.6.1.2.1.31.1.1.1.1,{#IFDESCR},1.3.6.1.2.1.2.2.1.2]
+          key: net.if.duplex.discovery
+          delay: 1h
+          filter:
+            evaltype: AND
+            conditions:
+              - macro: '{#IFALIAS}'
+                value: '{$NET.IF.IFALIAS.MATCHES}'
+              - macro: '{#IFALIAS}'
+                value: '{$NET.IF.IFALIAS.NOT_MATCHES}'
+                operator: NOT_MATCHES_REGEX
+              - macro: '{#IFDESCR}'
+                value: '{$NET.IF.IFDESCR.MATCHES}'
+              - macro: '{#IFDESCR}'
+                value: '{$NET.IF.IFDESCR.NOT_MATCHES}'
+                operator: NOT_MATCHES_REGEX
+              - macro: '{#IFNAME}'
+                value: '{$NET.IF.IFNAME.MATCHES}'
+              - macro: '{#IFNAME}'
+                value: '{$NET.IF.IFNAME.NOT_MATCHES}'
+                operator: NOT_MATCHES_REGEX
+              - macro: '{#IFOPERSTATUS}'
+                value: '1'
+              - macro: '{#SNMPVALUE}'
+                value: (2|3)
+          description: Discovering interfaces from IF-MIB and EtherLike-MIB. Interfaces with up(1) Operational Status are discovered.
+          item_prototypes:
+            - uuid: 25d2dc92cfcd495f811ab01c19ffe7dd
+              name: 'Interface {#IFNAME}({#IFALIAS}): Duplex status'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.2.1.10.7.2.1.19.{#SNMPINDEX}]
+              key: net.if.duplex[dot3StatsDuplexStatus.{#SNMPINDEX}]
+              description: |
+                MIB: EtherLike-MIB
+                The current mode of operation of the MAC
+                entity.  'unknown' indicates that the current
+                duplex mode could not be determined.
+
+                Management control of the duplex mode is
+                accomplished through the MAU MIB.  When
+                an interface does not support autonegotiation,
+                or when autonegotiation is not enabled, the
+                duplex mode is controlled using
+                ifMauDefaultType.  When autonegotiation is
+                supported and enabled, duplex mode is controlled
+                using ifMauAutoNegAdvertisedBits.  In either
+                case, the currently operating duplex mode is
+                reflected both in this object and in ifMauType.
+
+                Note that this object provides redundant
+                information with ifMauType.  Normally, redundant
+                objects are discouraged.  However, in this
+                instance, it allows a management application to
+                determine the duplex status of an interface
+                without having to know every possible value of
+                ifMauType.  This was felt to be sufficiently
+                valuable to justify the redundancy.
+                Reference: [IEEE 802.3 Std.], 30.3.1.1.32,aDuplexStatus.
+              valuemap:
+                name: EtherLike-MIB::dot3StatsDuplexStatus
+              tags:
+                - tag: component
+                  value: network
+                - tag: description
+                  value: '{#IFALIAS}'
+                - tag: interface
+                  value: '{#IFNAME}'
+              trigger_prototypes:
+                - uuid: c9c51f891e99417ea04d5bf4915fdd5e
+                  expression: last(/Moxa SDS-3000 SDS-G3000 by SNMP/net.if.duplex[dot3StatsDuplexStatus.{#SNMPINDEX}])=2
+                  name: 'Moxa SDS: Interface {#IFNAME}({#IFALIAS}): In half-duplex mode'
+                  priority: WARNING
+                  description: Please check autonegotiation settings and cabling.
+                  manual_close: 'YES'
+                  tags:
+                    - tag: scope
+                      value: performance
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - "try {\n\tvar data = JSON.parse(value);\n}\ncatch (error) {\n\tthrow 'Failed to parse JSON of EtherLike-MIB discovery.';\n}\nvar fields = ['{#SNMPVALUE}','{#IFOPERSTATUS}','{#IFALIAS}','{#IFNAME}','{#IFDESCR}'];\ndata.forEach(function (element) {\n\tfields.forEach(function (field) {\n\t\telement[field] = element[field] || '';\n\t});\n});\nreturn JSON.stringify(data);\n"
+        - uuid: d28a59169e4f44dcb7a86f7ddc31acd7
+          name: Fiber (SFP DDM) discovery
+          type: SNMP_AGENT
+          snmp_oid: discovery[{#FIBER.MODEL},1.3.6.1.4.1.8691.23.7.11.1.2,{#FIBER.PORT},1.3.6.1.4.1.8691.23.7.11.1.1,{#FIBER.SN},1.3.6.1.4.1.8691.23.7.11.1.13,{#FIBER.WAVELENGTH},1.3.6.1.4.1.8691.23.7.11.1.3]
+          key: moxa.fiber.discovery
+          delay: 1h
+          filter:
+            evaltype: AND
+            conditions:
+              - macro: '{#FIBER.MODEL}'
+                value: '{$MOXA.FIBER.MODEL.MATCHES}'
+              - macro: '{#FIBER.MODEL}'
+                value: '{$MOXA.FIBER.MODEL.NOT_MATCHES}'
+                operator: NOT_MATCHES_REGEX
+          description: Discovers SFP modules with Digital Diagnostic Monitoring (Moxa Fiber Check). Ports without an SFP module are filtered out.
+          item_prototypes:
+            - uuid: a1a7f8097fe24ea59094023d1678e802
+              name: 'Fiber {#FIBER.PORT} SFP {#FIBER.MODEL}: Temperature'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.4.1.8691.23.7.11.1.5.{#SNMPINDEX}]
+              key: moxa.fiber.temp[{#SNMPINDEX}]
+              delay: 5m
+              value_type: FLOAT
+              units: °C
+              description: |-
+                MIB: MOXA-SDSSERIES-MIB
+                Temperature of the SFP module (string value converted to number).
+              preprocessing:
+                - type: REGEX
+                  parameters:
+                    - (-?[0-9]+(?:\.[0-9]+)?)
+                    - \1
+                  error_handler: DISCARD_VALUE
+              tags:
+                - tag: component
+                  value: environment
+                - tag: component
+                  value: fiber
+                - tag: interface
+                  value: Fiber {#FIBER.PORT} SFP {#FIBER.MODEL}
+            - uuid: 87808251b51c4c708ae8f0f56e4b56e7
+              name: 'Fiber {#FIBER.PORT} SFP {#FIBER.MODEL}: Voltage'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.4.1.8691.23.7.11.1.4.{#SNMPINDEX}]
+              key: moxa.fiber.voltage[{#SNMPINDEX}]
+              delay: 5m
+              value_type: FLOAT
+              units: V
+              description: |-
+                MIB: MOXA-SDSSERIES-MIB
+                Supply voltage of the SFP module.
+              preprocessing:
+                - type: REGEX
+                  parameters:
+                    - (-?[0-9]+(?:\.[0-9]+)?)
+                    - \1
+                  error_handler: DISCARD_VALUE
+              tags:
+                - tag: component
+                  value: power
+                - tag: component
+                  value: fiber
+                - tag: interface
+                  value: Fiber {#FIBER.PORT} SFP {#FIBER.MODEL}
+            - uuid: e5d2e276d89443b898dd40c616dd45b0
+              name: 'Fiber {#FIBER.PORT} SFP {#FIBER.MODEL}: Tx power'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.4.1.8691.23.7.11.1.7.{#SNMPINDEX}]
+              key: moxa.fiber.txpower[{#SNMPINDEX}]
+              delay: 5m
+              value_type: FLOAT
+              units: dBm
+              description: |-
+                MIB: MOXA-SDSSERIES-MIB
+                Transmit optical power of the SFP module (assumed dBm, as shown in the Moxa web UI).
+              preprocessing:
+                - type: REGEX
+                  parameters:
+                    - (-?[0-9]+(?:\.[0-9]+)?)
+                    - \1
+                  error_handler: DISCARD_VALUE
+              tags:
+                - tag: component
+                  value: network
+                - tag: component
+                  value: fiber
+                - tag: interface
+                  value: Fiber {#FIBER.PORT} SFP {#FIBER.MODEL}
+            - uuid: 6bd42650729841d1bca0d9a543877e42
+              name: 'Fiber {#FIBER.PORT} SFP {#FIBER.MODEL}: Rx power'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.4.1.8691.23.7.11.1.9.{#SNMPINDEX}]
+              key: moxa.fiber.rxpower[{#SNMPINDEX}]
+              delay: 5m
+              value_type: FLOAT
+              units: dBm
+              description: |-
+                MIB: MOXA-SDSSERIES-MIB
+                Receive optical power of the SFP module (assumed dBm, as shown in the Moxa web UI).
+              preprocessing:
+                - type: REGEX
+                  parameters:
+                    - (-?[0-9]+(?:\.[0-9]+)?)
+                    - \1
+                  error_handler: DISCARD_VALUE
+              tags:
+                - tag: component
+                  value: network
+                - tag: component
+                  value: fiber
+                - tag: interface
+                  value: Fiber {#FIBER.PORT} SFP {#FIBER.MODEL}
+            - uuid: c1c8559b7b704d3dbe983c4f69297237
+              name: 'Fiber {#FIBER.PORT}: SFP temperature warning'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.4.1.8691.23.7.11.1.6.{#SNMPINDEX}]
+              key: moxa.fiber.warn.temperature[{#SNMPINDEX}]
+              delay: 15m
+              value_type: CHAR
+              description: |-
+                MIB: MOXA-SDSSERIES-MIB
+                Temperature warning value of the SFP module, as reported by the device.
+              preprocessing:
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1d
+              tags:
+                - tag: component
+                  value: fiber
+                - tag: interface
+                  value: Fiber {#FIBER.PORT}
+            - uuid: 7cf20828bef7497082fa6b85ba275636
+              name: 'Fiber {#FIBER.PORT}: SFP Tx power warning'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.4.1.8691.23.7.11.1.8.{#SNMPINDEX}]
+              key: moxa.fiber.warn.tx[{#SNMPINDEX}]
+              delay: 15m
+              value_type: CHAR
+              description: |-
+                MIB: MOXA-SDSSERIES-MIB
+                Tx power warning value of the SFP module, as reported by the device.
+              preprocessing:
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1d
+              tags:
+                - tag: component
+                  value: fiber
+                - tag: interface
+                  value: Fiber {#FIBER.PORT}
+            - uuid: 3bc1f719a63d4ac6b17a35b7b1928911
+              name: 'Fiber {#FIBER.PORT}: SFP Rx power warning'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.4.1.8691.23.7.11.1.10.{#SNMPINDEX}]
+              key: moxa.fiber.warn.rx[{#SNMPINDEX}]
+              delay: 15m
+              value_type: CHAR
+              description: |-
+                MIB: MOXA-SDSSERIES-MIB
+                Rx power warning value of the SFP module, as reported by the device.
+              preprocessing:
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1d
+              tags:
+                - tag: component
+                  value: fiber
+                - tag: interface
+                  value: Fiber {#FIBER.PORT}
+          trigger_prototypes:
+            - uuid: 4a728fa8f5ee4232a4639ccabb34e251
+              expression: min(/Moxa SDS-3000 SDS-G3000 by SNMP/moxa.fiber.temp[{#SNMPINDEX}],5m)>{$MOXA.FIBER.TEMP.MAX:"{#SNMPINDEX}"}
+              name: 'Moxa SDS: Fiber {#FIBER.PORT} SFP {#FIBER.MODEL}: SFP temperature is too high'
+              event_name: 'Moxa SDS: Fiber {#FIBER.PORT} SFP {#FIBER.MODEL}: SFP temperature is too high (over {$MOXA.FIBER.TEMP.MAX:"{#SNMPINDEX}"}°C for 5m)'
+              opdata: 'Current: {ITEM.LASTVALUE1}'
+              priority: WARNING
+              description: SFP module temperature has been above {$MOXA.FIBER.TEMP.MAX} for 5 minutes.
+              tags:
+                - tag: scope
+                  value: notice
+            - uuid: 51958bd658cf4cb2960ccc72d3da66e2
+              expression: max(/Moxa SDS-3000 SDS-G3000 by SNMP/moxa.fiber.rxpower[{#SNMPINDEX}],5m)<{$MOXA.FIBER.RX.MIN:"{#SNMPINDEX}"}
+              name: 'Moxa SDS: Fiber {#FIBER.PORT} SFP {#FIBER.MODEL}: Rx optical power is too low'
+              event_name: 'Moxa SDS: Fiber {#FIBER.PORT} SFP {#FIBER.MODEL}: Rx optical power is too low (below {$MOXA.FIBER.RX.MIN:"{#SNMPINDEX}"} dBm for 5m)'
+              opdata: 'Current: {ITEM.LASTVALUE1}'
+              priority: AVERAGE
+              description: Received optical power has been below {$MOXA.FIBER.RX.MIN} dBm for 5 minutes. Check the fiber, connectors and the remote transmitter. Set the context macro to a lower value for long-haul links.
+              tags:
+                - tag: scope
+                  value: performance
+            - uuid: 7408ffa5a51f49238e78c484c5fc33e5
+              expression: min(/Moxa SDS-3000 SDS-G3000 by SNMP/moxa.fiber.rxpower[{#SNMPINDEX}],5m)>{$MOXA.FIBER.RX.MAX:"{#SNMPINDEX}"}
+              name: 'Moxa SDS: Fiber {#FIBER.PORT} SFP {#FIBER.MODEL}: Rx optical power is too high'
+              opdata: 'Current: {ITEM.LASTVALUE1}'
+              priority: WARNING
+              description: Received optical power has been above {$MOXA.FIBER.RX.MAX} dBm for 5 minutes - risk of receiver overload. Consider an attenuator on short links.
+              tags:
+                - tag: scope
+                  value: performance
+            - uuid: 16ca4d82345f4f7ea986b2590413d40c
+              expression: max(/Moxa SDS-3000 SDS-G3000 by SNMP/moxa.fiber.txpower[{#SNMPINDEX}],5m)<{$MOXA.FIBER.TX.MIN:"{#SNMPINDEX}"}
+              name: 'Moxa SDS: Fiber {#FIBER.PORT} SFP {#FIBER.MODEL}: Tx optical power is too low'
+              opdata: 'Current: {ITEM.LASTVALUE1}'
+              priority: WARNING
+              description: Transmitted optical power has been below {$MOXA.FIBER.TX.MIN} dBm for 5 minutes - the SFP may be degrading.
+              tags:
+                - tag: scope
+                  value: performance
+          graph_prototypes:
+            - uuid: a27225de786b49bfaf18a9a8193fe64e
+              name: 'Fiber {#FIBER.PORT} SFP {#FIBER.MODEL}: Optical power'
+              graph_items:
+                - drawtype: BOLD_LINE
+                  color: 199C0D
+                  item:
+                    host: Moxa SDS-3000 SDS-G3000 by SNMP
+                    key: moxa.fiber.rxpower[{#SNMPINDEX}]
+                - sortorder: '1'
+                  drawtype: BOLD_LINE
+                  color: F63100
+                  item:
+                    host: Moxa SDS-3000 SDS-G3000 by SNMP
+                    key: moxa.fiber.txpower[{#SNMPINDEX}]
+        - uuid: 7e489c83a05c48a5aa80c50e28eef5cd
+          name: PoE system discovery
+          type: SNMP_AGENT
+          snmp_oid: discovery[{#POE.BUDGET},1.3.6.1.4.1.8691.23.8.3.9.7]
+          key: moxa.poe.system.discovery
+          delay: 1h
+          description: Creates PoE system items only on PoE models. Units are not defined in the MIB; watts are assumed.
+          item_prototypes:
+            - uuid: 961717fbd48741cfb9c8739c235c76d4
+              name: 'PoE: Measured power'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.4.1.8691.23.8.3.9.5.{#SNMPINDEX}]
+              key: moxa.poe.measured[{#SNMPINDEX}]
+              delay: 5m
+              units: W
+              description: |-
+                MIB: MOXA-SDSSERIES-MIB
+                PoE system measured power.
+              tags:
+                - tag: component
+                  value: poe
+            - uuid: 7607f95a7fa244cabc7167215601aa0c
+              name: 'PoE: Allocated power'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.4.1.8691.23.8.3.9.4.{#SNMPINDEX}]
+              key: moxa.poe.allocated[{#SNMPINDEX}]
+              delay: 5m
+              units: W
+              description: |-
+                MIB: MOXA-SDSSERIES-MIB
+                PoE system allocated power.
+              tags:
+                - tag: component
+                  value: poe
+            - uuid: 5368436ab2e948289bc4ee6d148a32c9
+              name: 'PoE: Power budget'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.4.1.8691.23.8.3.9.7.{#SNMPINDEX}]
+              key: moxa.poe.budget[{#SNMPINDEX}]
+              delay: 15m
+              units: W
+              description: |-
+                MIB: MOXA-SDSSERIES-MIB
+                PoE system power budget.
+              tags:
+                - tag: component
+                  value: poe
+            - uuid: 91e3852993194874a20d7db683b535d3
+              name: 'PoE: Power threshold'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.4.1.8691.23.8.3.9.2.{#SNMPINDEX}]
+              key: moxa.poe.threshold[{#SNMPINDEX}]
+              delay: 15m
+              description: |-
+                MIB: MOXA-SDSSERIES-MIB
+                PoE system power threshold as configured on the switch.
+              tags:
+                - tag: component
+                  value: poe
+          trigger_prototypes:
+            - uuid: 3a808002338c4d98b3b1fd89f0e5d232
+              expression: last(/Moxa SDS-3000 SDS-G3000 by SNMP/moxa.poe.measured[{#SNMPINDEX}])>{$MOXA.POE.UTIL.MAX}/100*last(/Moxa SDS-3000 SDS-G3000 by SNMP/moxa.poe.budget[{#SNMPINDEX}]) and last(/Moxa SDS-3000 SDS-G3000 by SNMP/moxa.poe.budget[{#SNMPINDEX}])>0
+              name: 'Moxa SDS: PoE consumption is close to the budget'
+              opdata: 'Measured: {ITEM.LASTVALUE1}, budget: {ITEM.LASTVALUE2}'
+              priority: WARNING
+              description: PoE measured power exceeds {$MOXA.POE.UTIL.MAX}% of the PoE power budget.
+              tags:
+                - tag: scope
+                  value: capacity
+        - uuid: 4ee72792842c41fe902599797a16ef2b
+          name: PoE port discovery
+          type: SNMP_AGENT
+          snmp_oid: discovery[{#POE.STATUS},1.3.6.1.4.1.8691.23.8.3.6.1.8]
+          key: moxa.poe.port.discovery
+          delay: 1h
+          description: Discovers PoE ports (poeStatusTable).
+          item_prototypes:
+            - uuid: 4f2cd987a06e49cfa20e42112a305eee
+              name: 'Port {#SNMPINDEX}: PoE status'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.4.1.8691.23.8.3.6.1.8.{#SNMPINDEX}]
+              key: moxa.poe.status[{#SNMPINDEX}]
+              delay: 2m
+              description: |-
+                MIB: MOXA-SDSSERIES-MIB
+                PoE port status description.
+              valuemap:
+                name: MOXA SDS PoE status
+              tags:
+                - tag: component
+                  value: poe
+                - tag: interface
+                  value: Port {#SNMPINDEX}
+              trigger_prototypes:
+                - uuid: 80d7a4294bbd4c34b734b4d193843024
+                  expression: last(/Moxa SDS-3000 SDS-G3000 by SNMP/moxa.poe.status[{#SNMPINDEX}])=4
+                  name: 'Moxa SDS: Port {#SNMPINDEX}: PoE fault'
+                  priority: WARNING
+                  description: The PoE port reports a fault.
+                  tags:
+                    - tag: scope
+                      value: availability
+            - uuid: ccc0825257d243edb7b420ae5519e2e6
+              name: 'Port {#SNMPINDEX}: PoE power output'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.4.1.8691.23.8.3.6.1.5.{#SNMPINDEX}]
+              key: moxa.poe.output[{#SNMPINDEX}]
+              delay: 2m
+              description: |-
+                MIB: MOXA-SDSSERIES-MIB
+                PoE port power output status.
+              valuemap:
+                name: MOXA SDS off on
+              tags:
+                - tag: component
+                  value: poe
+                - tag: interface
+                  value: Port {#SNMPINDEX}
+            - uuid: ff3ab6f469bf4b6cb495501efc9f1233
+              name: 'Port {#SNMPINDEX}: PoE consumption'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.4.1.8691.23.8.3.6.1.2.{#SNMPINDEX}]
+              key: moxa.poe.consumption[{#SNMPINDEX}]
+              delay: 2m
+              description: |-
+                MIB: MOXA-SDSSERIES-MIB
+                PoE port consumption (raw value; -1 = N/A; unit not defined in the MIB).
+              tags:
+                - tag: component
+                  value: poe
+                - tag: interface
+                  value: Port {#SNMPINDEX}
+            - uuid: f105335290364af9bc877902b2189681
+              name: 'Port {#SNMPINDEX}: PoE voltage'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.4.1.8691.23.8.3.6.1.3.{#SNMPINDEX}]
+              key: moxa.poe.voltage[{#SNMPINDEX}]
+              delay: 5m
+              description: |-
+                MIB: MOXA-SDSSERIES-MIB
+                PoE port voltage (raw value; -1 = N/A).
+              tags:
+                - tag: component
+                  value: poe
+                - tag: interface
+                  value: Port {#SNMPINDEX}
+            - uuid: bc85080fbf6f45b986d6ee19c062e2d4
+              name: 'Port {#SNMPINDEX}: PoE current'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.4.1.8691.23.8.3.6.1.4.{#SNMPINDEX}]
+              key: moxa.poe.current[{#SNMPINDEX}]
+              delay: 5m
+              description: |-
+                MIB: MOXA-SDSSERIES-MIB
+                PoE port current (raw value; -1 = N/A).
+              tags:
+                - tag: component
+                  value: poe
+                - tag: interface
+                  value: Port {#SNMPINDEX}
+            - uuid: 54a29a20b71147d6955440869e08fe46
+              name: 'Port {#SNMPINDEX}: PoE class'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.4.1.8691.23.8.3.6.1.6.{#SNMPINDEX}]
+              key: moxa.poe.class[{#SNMPINDEX}]
+              delay: 15m
+              description: |-
+                MIB: MOXA-SDSSERIES-MIB
+                PoE class (-1 unknown, -2 N/A).
+              tags:
+                - tag: component
+                  value: poe
+                - tag: interface
+                  value: Port {#SNMPINDEX}
+            - uuid: 27dd8ab9320c4268b9140d902e44d18a
+              name: 'Port {#SNMPINDEX}: PD failure check'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.4.1.8691.23.8.3.6.1.7.{#SNMPINDEX}]
+              key: moxa.poe.pdcheck[{#SNMPINDEX}]
+              delay: 2m
+              description: |-
+                MIB: MOXA-SDSSERIES-MIB
+                PD fail check status.
+              valuemap:
+                name: MOXA PD failure check
+              tags:
+                - tag: component
+                  value: poe
+                - tag: interface
+                  value: Port {#SNMPINDEX}
+              trigger_prototypes:
+                - uuid: bdbefdc0f6a84ca88439747ef4490e45
+                  expression: last(/Moxa SDS-3000 SDS-G3000 by SNMP/moxa.poe.pdcheck[{#SNMPINDEX}])=0
+                  name: 'Moxa SDS: Port {#SNMPINDEX}: PoE device is not responding'
+                  priority: WARNING
+                  description: PD Failure Check reports that the powered device does not respond.
+                  tags:
+                    - tag: scope
+                      value: availability
+        - uuid: d20c3a2f265e4efbabb97302b7a7f2dc
+          name: Spanning tree port discovery
+          type: SNMP_AGENT
+          snmp_oid: discovery[{#STP.STATUS},1.3.6.1.4.1.8691.23.8.13.3.6.1.5,{#STP.ENABLED},1.3.6.1.4.1.8691.23.8.13.3.6.1.2]
+          key: moxa.stp.port.discovery
+          delay: 1h
+          filter:
+            evaltype: AND
+            conditions:
+              - macro: '{#STP.ENABLED}'
+                value: ^1$
+          description: Discovers ports with spanning tree enabled.
+          item_prototypes:
+            - uuid: 528a5c3482d74659a764b4024e1fb2b9
+              name: 'Port {#SNMPINDEX}: Spanning tree status'
+              type: SNMP_AGENT
+              snmp_oid: get[1.3.6.1.4.1.8691.23.8.13.3.6.1.5.{#SNMPINDEX}]
+              key: moxa.stp.port.status[{#SNMPINDEX}]
+              delay: 2m
+              description: |-
+                MIB: MOXA-SDSSERIES-MIB
+                The port status of the spanning tree protocol.
+              valuemap:
+                name: MOXA SDS STP port status
+              tags:
+                - tag: component
+                  value: redundancy
+                - tag: interface
+                  value: Port {#SNMPINDEX}
+      tags:
+        - tag: class
+          value: network
+        - tag: target
+          value: moxa
+        - tag: target
+          value: sds-3000
+      macros:
+        - macro: '{$ICMP_LOSS_WARN}'
+          value: '20'
+          description: Warning threshold of ICMP packet loss in %.
+          config:
+            type: TEXT
+            priority: '3'
+            section_name: Thresholds
+            label: Threshold of ICMP packet loss
+            description: Warning threshold of ICMP packet loss in %. In the range from 0 to 100 inclusive.
+            regex: ^-?([0-9]+|(([0-9]+)\.([0-9]+)))$
+        - macro: '{$ICMP_RESPONSE_TIME_WARN}'
+          value: '0.15'
+          description: Warning threshold of the average ICMP response time in seconds.
+          config:
+            type: TEXT
+            priority: '4'
+            section_name: Thresholds
+            label: Threshold of the average ICMP response
+            description: Warning threshold of the average ICMP response time in seconds. No less than 0.
+            regex: ^-?([0-9]+|(([0-9]+)\.([0-9]+)))$
+        - macro: '{$IF.ERRORS.WARN}'
+          value: '2'
+          config:
+            type: TEXT
+            priority: '19'
+            section_name: Thresholds
+            label: Threshold of error packet rate
+            regex: ^-?([0-9]+|(([0-9]+)\.([0-9]+)))$
+        - macro: '{$IF.UTIL.MAX}'
+          value: '95'
+          config:
+            type: TEXT
+            priority: '6'
+            section_name: Thresholds
+            label: The threshold in the interface utilization
+            description: In the range from 0 to 100 inclusive.
+            regex: ^-?([0-9]+|(([0-9]+)\.([0-9]+)))$
+        - macro: '{$IFCONTROL}'
+          value: '1'
+          config:
+            type: TEXT
+            priority: '5'
+            section_name: Other
+            label: Interfaces control
+            regex: ^-?([0-9]+|(([0-9]+)\.([0-9]+)))$
+        - macro: '{$MOXA.FIBER.MODEL.MATCHES}'
+          value: \S
+          description: Discover only ports whose SFP model name matches this regex.
+        - macro: '{$MOXA.FIBER.MODEL.NOT_MATCHES}'
+          value: ^(N/?A|-+|None|none)$
+          description: Ignore ports whose SFP model name matches this regex (empty slots).
+        - macro: '{$MOXA.FIBER.RX.MAX}'
+          value: '0'
+          description: 'Maximum Rx optical power in dBm (receiver overload). Context: port index.'
+        - macro: '{$MOXA.FIBER.RX.MIN}'
+          value: '-25'
+          description: 'Minimum acceptable Rx optical power in dBm (check the SFP datasheet sensitivity). Context: port index.'
+        - macro: '{$MOXA.FIBER.TEMP.MAX}'
+          value: '75'
+          description: SFP temperature threshold in °C. Can be set per port with context, e.g. {$MOXA.FIBER.TEMP.MAX:"25"}.
+        - macro: '{$MOXA.FIBER.TX.MIN}'
+          value: '-12'
+          description: 'Minimum Tx optical power in dBm. Context: port index.'
+        - macro: '{$MOXA.POE.UTIL.MAX}'
+          value: '90'
+          description: PoE consumption threshold as % of the PoE power budget.
+        - macro: '{$MOXA.PWR.MONITOR}'
+          value: '1'
+          description: Set to 0 with context of the power input number (e.g. {$MOXA.PWR.MONITOR:"2"}) when that input is intentionally not connected.
+        - macro: '{$MOXA.TRAP.WINDOW}'
+          value: 1h
+          description: How long a problem raised by an SNMP trap stays open after the last trap of that kind.
+        - macro: '{$NET.IF.IFADMINSTATUS.MATCHES}'
+          value: ^.*
+          config:
+            type: TEXT
+            priority: '11'
+            section_name: Filters
+            label: Filter for network interface by adminstatus
+        - macro: '{$NET.IF.IFADMINSTATUS.NOT_MATCHES}'
+          value: ^2$
+          description: Ignore down(2) administrative status
+          config:
+            type: TEXT
+            priority: '12'
+            section_name: Filters
+            label: Filter for network interface by adminstatus (exclude)
+        - macro: '{$NET.IF.IFALIAS.MATCHES}'
+          value: .*
+          config:
+            type: TEXT
+            priority: '17'
+            section_name: Filters
+            label: Filter for network interfaces by alias
+        - macro: '{$NET.IF.IFALIAS.NOT_MATCHES}'
+          value: CHANGE_IF_NEEDED
+          config:
+            type: TEXT
+            priority: '18'
+            section_name: Filters
+            label: Filter for network interfaces by alias (exclude)
+        - macro: '{$NET.IF.IFDESCR.MATCHES}'
+          value: .*
+          config:
+            type: TEXT
+            priority: '13'
+            section_name: Filters
+            label: Filter for network interfaces by description
+        - macro: '{$NET.IF.IFDESCR.NOT_MATCHES}'
+          value: CHANGE_IF_NEEDED
+          config:
+            type: TEXT
+            priority: '14'
+            section_name: Filters
+            label: Filter for network interfaces by description (exclude)
+        - macro: '{$NET.IF.IFNAME.MATCHES}'
+          value: ^.*$
+          config:
+            type: TEXT
+            priority: '7'
+            section_name: Filters
+            label: Filter for network interface by name
+        - macro: '{$NET.IF.IFNAME.NOT_MATCHES}'
+          value: (^Software Loopback Interface|^NULL[0-9.]*$|^[Ll]o[0-9.]*$|^[Ss]ystem$|^Nu[0-9.]*$|^veth[0-9a-z]+$|docker[0-9]+|br-[a-z0-9]{12})
+          description: Filter out loopbacks, nulls, docker veth links and docker0 bridge by default
+          config:
+            type: TEXT
+            priority: '8'
+            section_name: Filters
+            label: Filter for network interface by name (exclude)
+            description: Filter out loopbacks, nulls, docker veth links and docker0 bridge by default
+        - macro: '{$NET.IF.IFOPERSTATUS.MATCHES}'
+          value: ^.*$
+          config:
+            type: TEXT
+            priority: '9'
+            section_name: Filters
+            label: Filter for network interface by status
+        - macro: '{$NET.IF.IFOPERSTATUS.NOT_MATCHES}'
+          value: ^6$
+          description: Ignore notPresent(6)
+          config:
+            type: TEXT
+            priority: '10'
+            section_name: Filters
+            label: Filter for network interface by status (exclude)
+        - macro: '{$NET.IF.IFTYPE.MATCHES}'
+          value: .*
+          config:
+            type: TEXT
+            priority: '15'
+            section_name: Filters
+            label: Filter for network interfaces by type
+        - macro: '{$NET.IF.IFTYPE.NOT_MATCHES}'
+          value: CHANGE_IF_NEEDED
+          config:
+            type: TEXT
+            priority: '16'
+            section_name: Filters
+            label: Filter for network interfaces by type (exclude)
+        - macro: '{$SNMP.TIMEOUT}'
+          value: 5m
+          description: Time interval for the SNMP availability trigger.
+          config:
+            type: TEXT
+            priority: '1'
+            section_name: Other
+            label: Time interval
+            description: Time interval for the SNMP availability trigger.
+        - macro: '{$SNMP.UPTIME.WARN}'
+          value: 10m
+          description: Uptime threshold above which the "Host has been restarted" problem auto-resolves.
+          config:
+            type: TEXT
+            priority: '2'
+            section_name: Other
+            label: Uptime recovery threshold
+            description: Uptime threshold above which the "Host has been restarted" problem auto-resolves.
+      dashboards:
+        - uuid: ad26360d9c884bd59c19f8a985b796a9
+          name: Network interfaces
+          pages:
+            - widgets:
+                - type: graphprototype
+                  width: '72'
+                  height: '5'
+                  fields:
+                    - type: INTEGER
+                      name: columns
+                      value: '1'
+                    - type: GRAPH_PROTOTYPE
+                      name: graphid.0
+                      value:
+                        host: Moxa SDS-3000 SDS-G3000 by SNMP
+                        name: 'Interface {#IFNAME}({#IFALIAS}): Network traffic'
+                    - type: STRING
+                      name: reference
+                      value: AAAAA
+        - uuid: 004e818f576d4951b4aed7c84a9b1a71
+          name: Moxa optics
+          pages:
+            - widgets:
+                - type: graphprototype
+                  width: '72'
+                  height: '5'
+                  fields:
+                    - type: INTEGER
+                      name: columns
+                      value: '1'
+                    - type: GRAPH_PROTOTYPE
+                      name: graphid.0
+                      value:
+                        host: Moxa SDS-3000 SDS-G3000 by SNMP
+                        name: 'Fiber {#FIBER.PORT} SFP {#FIBER.MODEL}: Optical power'
+                    - type: STRING
+                      name: reference
+                      value: MXFIB
+      valuemaps:
+        - uuid: 7e3875c1bded438db63e1a35ba40d143
+          name: EtherLike-MIB::dot3StatsDuplexStatus
+          mappings:
+            - value: '1'
+              newvalue: unknown
+            - value: '2'
+              newvalue: halfDuplex
+            - value: '3'
+              newvalue: fullDuplex
+        - uuid: e877549cd8294e7c94e2544d6ba556d9
+          name: IF-MIB::ifOperStatus
+          mappings:
+            - value: '1'
+              newvalue: up
+            - value: '2'
+              newvalue: down
+            - value: '4'
+              newvalue: unknown
+            - value: '5'
+              newvalue: dormant
+            - value: '6'
+              newvalue: notPresent
+            - value: '7'
+              newvalue: lowerLayerDown
+        - uuid: 62c5258df1224a83ab706a5281e7a7d8
+          name: IF-MIB::ifType
+          mappings:
+            - value: '1'
+              newvalue: other
+            - value: '2'
+              newvalue: regular1822
+            - value: '3'
+              newvalue: hdh1822
+            - value: '4'
+              newvalue: ddnX25
+            - value: '5'
+              newvalue: rfc877x25
+            - value: '6'
+              newvalue: ethernetCsmacd
+            - value: '7'
+              newvalue: iso88023Csmacd
+            - value: '8'
+              newvalue: iso88024TokenBus
+            - value: '9'
+              newvalue: iso88025TokenRing
+            - value: '10'
+              newvalue: iso88026Man
+            - value: '11'
+              newvalue: starLan
+            - value: '12'
+              newvalue: proteon10Mbit
+            - value: '13'
+              newvalue: proteon80Mbit
+            - value: '14'
+              newvalue: hyperchannel
+            - value: '15'
+              newvalue: fddi
+            - value: '16'
+              newvalue: lapb
+            - value: '17'
+              newvalue: sdlc
+            - value: '18'
+              newvalue: ds1
+            - value: '19'
+              newvalue: e1
+            - value: '20'
+              newvalue: basicISDN
+            - value: '21'
+              newvalue: primaryISDN
+            - value: '22'
+              newvalue: propPointToPointSerial
+            - value: '23'
+              newvalue: ppp
+            - value: '24'
+              newvalue: softwareLoopback
+            - value: '25'
+              newvalue: eon
+            - value: '26'
+              newvalue: ethernet3Mbit
+            - value: '27'
+              newvalue: nsip
+            - value: '28'
+              newvalue: slip
+            - value: '29'
+              newvalue: ultra
+            - value: '30'
+              newvalue: ds3
+            - value: '31'
+              newvalue: sip
+            - value: '32'
+              newvalue: frameRelay
+            - value: '33'
+              newvalue: rs232
+            - value: '34'
+              newvalue: para
+            - value: '35'
+              newvalue: arcnet
+            - value: '36'
+              newvalue: arcnetPlus
+            - value: '37'
+              newvalue: atm
+            - value: '38'
+              newvalue: miox25
+            - value: '39'
+              newvalue: sonet
+            - value: '40'
+              newvalue: x25ple
+            - value: '41'
+              newvalue: iso88022llc
+            - value: '42'
+              newvalue: localTalk
+            - value: '43'
+              newvalue: smdsDxi
+            - value: '44'
+              newvalue: frameRelayService
+            - value: '45'
+              newvalue: v35
+            - value: '46'
+              newvalue: hssi
+            - value: '47'
+              newvalue: hippi
+            - value: '48'
+              newvalue: modem
+            - value: '49'
+              newvalue: aal5
+            - value: '50'
+              newvalue: sonetPath
+            - value: '51'
+              newvalue: sonetVT
+            - value: '52'
+              newvalue: smdsIcip
+            - value: '53'
+              newvalue: propVirtual
+            - value: '54'
+              newvalue: propMultiplexor
+            - value: '55'
+              newvalue: ieee80212
+            - value: '56'
+              newvalue: fibreChannel
+            - value: '57'
+              newvalue: hippiInterface
+            - value: '58'
+              newvalue: frameRelayInterconnect
+            - value: '59'
+              newvalue: aflane8023
+            - value: '60'
+              newvalue: aflane8025
+            - value: '61'
+              newvalue: cctEmul
+            - value: '62'
+              newvalue: fastEther
+            - value: '63'
+              newvalue: isdn
+            - value: '64'
+              newvalue: v11
+            - value: '65'
+              newvalue: v36
+            - value: '66'
+              newvalue: g703at64k
+            - value: '67'
+              newvalue: g703at2mb
+            - value: '68'
+              newvalue: qllc
+            - value: '69'
+              newvalue: fastEtherFX
+            - value: '70'
+              newvalue: channel
+            - value: '71'
+              newvalue: ieee80211
+            - value: '72'
+              newvalue: ibm370parChan
+            - value: '73'
+              newvalue: escon
+            - value: '74'
+              newvalue: dlsw
+            - value: '75'
+              newvalue: isdns
+            - value: '76'
+              newvalue: isdnu
+            - value: '77'
+              newvalue: lapd
+            - value: '78'
+              newvalue: ipSwitch
+            - value: '79'
+              newvalue: rsrb
+            - value: '80'
+              newvalue: atmLogical
+            - value: '81'
+              newvalue: ds0
+            - value: '82'
+              newvalue: ds0Bundle
+            - value: '83'
+              newvalue: bsc
+            - value: '84'
+              newvalue: async
+            - value: '85'
+              newvalue: cnr
+            - value: '86'
+              newvalue: iso88025Dtr
+            - value: '87'
+              newvalue: eplrs
+            - value: '88'
+              newvalue: arap
+            - value: '89'
+              newvalue: propCnls
+            - value: '90'
+              newvalue: hostPad
+            - value: '91'
+              newvalue: termPad
+            - value: '92'
+              newvalue: frameRelayMPI
+            - value: '93'
+              newvalue: x213
+            - value: '94'
+              newvalue: adsl
+            - value: '95'
+              newvalue: radsl
+            - value: '96'
+              newvalue: sdsl
+            - value: '97'
+              newvalue: vdsl
+            - value: '98'
+              newvalue: iso88025CRFPInt
+            - value: '99'
+              newvalue: myrinet
+            - value: '100'
+              newvalue: voiceEM
+            - value: '101'
+              newvalue: voiceFXO
+            - value: '102'
+              newvalue: voiceFXS
+            - value: '103'
+              newvalue: voiceEncap
+            - value: '104'
+              newvalue: voiceOverIp
+            - value: '105'
+              newvalue: atmDxi
+            - value: '106'
+              newvalue: atmFuni
+            - value: '107'
+              newvalue: atmIma
+            - value: '108'
+              newvalue: pppMultilinkBundle
+            - value: '109'
+              newvalue: ipOverCdlc
+            - value: '110'
+              newvalue: ipOverClaw
+            - value: '111'
+              newvalue: stackToStack
+            - value: '112'
+              newvalue: virtualIpAddress
+            - value: '113'
+              newvalue: mpc
+            - value: '114'
+              newvalue: ipOverAtm
+            - value: '115'
+              newvalue: iso88025Fiber
+            - value: '116'
+              newvalue: tdlc
+            - value: '117'
+              newvalue: gigabitEthernet
+            - value: '118'
+              newvalue: hdlc
+            - value: '119'
+              newvalue: lapf
+            - value: '120'
+              newvalue: v37
+            - value: '121'
+              newvalue: x25mlp
+            - value: '122'
+              newvalue: x25huntGroup
+            - value: '123'
+              newvalue: trasnpHdlc
+            - value: '124'
+              newvalue: interleave
+            - value: '125'
+              newvalue: fast
+            - value: '126'
+              newvalue: ip
+            - value: '127'
+              newvalue: docsCableMaclayer
+            - value: '128'
+              newvalue: docsCableDownstream
+            - value: '129'
+              newvalue: docsCableUpstream
+            - value: '130'
+              newvalue: a12MppSwitch
+            - value: '131'
+              newvalue: tunnel
+            - value: '132'
+              newvalue: coffee
+            - value: '133'
+              newvalue: ces
+            - value: '134'
+              newvalue: atmSubInterface
+            - value: '135'
+              newvalue: l2vlan
+            - value: '136'
+              newvalue: l3ipvlan
+            - value: '137'
+              newvalue: l3ipxvlan
+            - value: '138'
+              newvalue: digitalPowerline
+            - value: '139'
+              newvalue: mediaMailOverIp
+            - value: '140'
+              newvalue: dtm
+            - value: '141'
+              newvalue: dcn
+            - value: '142'
+              newvalue: ipForward
+            - value: '143'
+              newvalue: msdsl
+            - value: '144'
+              newvalue: ieee1394
+            - value: '145'
+              newvalue: if-gsn
+            - value: '146'
+              newvalue: dvbRccMacLayer
+            - value: '147'
+              newvalue: dvbRccDownstream
+            - value: '148'
+              newvalue: dvbRccUpstream
+            - value: '149'
+              newvalue: atmVirtual
+            - value: '150'
+              newvalue: mplsTunnel
+            - value: '151'
+              newvalue: srp
+            - value: '152'
+              newvalue: voiceOverAtm
+            - value: '153'
+              newvalue: voiceOverFrameRelay
+            - value: '154'
+              newvalue: idsl
+            - value: '155'
+              newvalue: compositeLink
+            - value: '156'
+              newvalue: ss7SigLink
+            - value: '157'
+              newvalue: propWirelessP2P
+            - value: '158'
+              newvalue: frForward
+            - value: '159'
+              newvalue: rfc1483
+            - value: '160'
+              newvalue: usb
+            - value: '161'
+              newvalue: ieee8023adLag
+            - value: '162'
+              newvalue: bgppolicyaccounting
+            - value: '163'
+              newvalue: frf16MfrBundle
+            - value: '164'
+              newvalue: h323Gatekeeper
+            - value: '165'
+              newvalue: h323Proxy
+            - value: '166'
+              newvalue: mpls
+            - value: '167'
+              newvalue: mfSigLink
+            - value: '168'
+              newvalue: hdsl2
+            - value: '169'
+              newvalue: shdsl
+            - value: '170'
+              newvalue: ds1FDL
+            - value: '171'
+              newvalue: pos
+            - value: '172'
+              newvalue: dvbAsiIn
+            - value: '173'
+              newvalue: dvbAsiOut
+            - value: '174'
+              newvalue: plc
+            - value: '175'
+              newvalue: nfas
+            - value: '176'
+              newvalue: tr008
+            - value: '177'
+              newvalue: gr303RDT
+            - value: '178'
+              newvalue: gr303IDT
+            - value: '179'
+              newvalue: isup
+            - value: '180'
+              newvalue: propDocsWirelessMaclayer
+            - value: '181'
+              newvalue: propDocsWirelessDownstream
+            - value: '182'
+              newvalue: propDocsWirelessUpstream
+            - value: '183'
+              newvalue: hiperlan2
+            - value: '184'
+              newvalue: propBWAp2Mp
+            - value: '185'
+              newvalue: sonetOverheadChannel
+            - value: '186'
+              newvalue: digitalWrapperOverheadChannel
+            - value: '187'
+              newvalue: aal2
+            - value: '188'
+              newvalue: radioMAC
+            - value: '189'
+              newvalue: atmRadio
+            - value: '190'
+              newvalue: imt
+            - value: '191'
+              newvalue: mvl
+            - value: '192'
+              newvalue: reachDSL
+            - value: '193'
+              newvalue: frDlciEndPt
+            - value: '194'
+              newvalue: atmVciEndPt
+            - value: '195'
+              newvalue: opticalChannel
+            - value: '196'
+              newvalue: opticalTransport
+            - value: '197'
+              newvalue: propAtm
+            - value: '198'
+              newvalue: voiceOverCable
+            - value: '199'
+              newvalue: infiniband
+            - value: '200'
+              newvalue: teLink
+            - value: '201'
+              newvalue: q2931
+            - value: '202'
+              newvalue: virtualTg
+            - value: '203'
+              newvalue: sipTg
+            - value: '204'
+              newvalue: sipSig
+            - value: '205'
+              newvalue: docsCableUpstreamChannel
+            - value: '206'
+              newvalue: econet
+            - value: '207'
+              newvalue: pon155
+            - value: '208'
+              newvalue: pon622
+            - value: '209'
+              newvalue: bridge
+            - value: '210'
+              newvalue: linegroup
+            - value: '211'
+              newvalue: voiceEMFGD
+            - value: '212'
+              newvalue: voiceFGDEANA
+            - value: '213'
+              newvalue: voiceDID
+            - value: '214'
+              newvalue: mpegTransport
+            - value: '215'
+              newvalue: sixToFour
+            - value: '216'
+              newvalue: gtp
+            - value: '217'
+              newvalue: pdnEtherLoop1
+            - value: '218'
+              newvalue: pdnEtherLoop2
+            - value: '219'
+              newvalue: opticalChannelGroup
+            - value: '220'
+              newvalue: homepna
+            - value: '221'
+              newvalue: gfp
+            - value: '222'
+              newvalue: ciscoISLvlan
+            - value: '223'
+              newvalue: actelisMetaLOOP
+            - value: '224'
+              newvalue: fcipLink
+            - value: '225'
+              newvalue: rpr
+            - value: '226'
+              newvalue: qam
+            - value: '227'
+              newvalue: lmp
+            - value: '228'
+              newvalue: cblVectaStar
+            - value: '229'
+              newvalue: docsCableMCmtsDownstream
+            - value: '230'
+              newvalue: adsl2
+            - value: '231'
+              newvalue: macSecControlledIF
+            - value: '232'
+              newvalue: macSecUncontrolledIF
+            - value: '233'
+              newvalue: aviciOpticalEther
+            - value: '234'
+              newvalue: atmbond
+            - value: '235'
+              newvalue: voiceFGDOS
+            - value: '236'
+              newvalue: mocaVersion1
+            - value: '237'
+              newvalue: ieee80216WMAN
+            - value: '238'
+              newvalue: adsl2plus
+            - value: '239'
+              newvalue: dvbRcsMacLayer
+            - value: '240'
+              newvalue: dvbTdm
+            - value: '241'
+              newvalue: dvbRcsTdma
+            - value: '242'
+              newvalue: x86Laps
+            - value: '243'
+              newvalue: wwanPP
+            - value: '244'
+              newvalue: wwanPP2
+            - value: '245'
+              newvalue: voiceEBS
+            - value: '246'
+              newvalue: ifPwType
+            - value: '247'
+              newvalue: ilan
+            - value: '248'
+              newvalue: pip
+            - value: '249'
+              newvalue: aluELP
+            - value: '250'
+              newvalue: gpon
+            - value: '251'
+              newvalue: vdsl2
+            - value: '252'
+              newvalue: capwapDot11Profile
+            - value: '253'
+              newvalue: capwapDot11Bss
+            - value: '254'
+              newvalue: capwapWtpVirtualRadio
+            - value: '255'
+              newvalue: bits
+            - value: '256'
+              newvalue: docsCableUpstreamRfPort
+            - value: '257'
+              newvalue: cableDownstreamRfPort
+            - value: '258'
+              newvalue: vmwareVirtualNic
+            - value: '259'
+              newvalue: ieee802154
+            - value: '260'
+              newvalue: otnOdu
+            - value: '261'
+              newvalue: otnOtu
+            - value: '262'
+              newvalue: ifVfiType
+            - value: '263'
+              newvalue: g9981
+            - value: '264'
+              newvalue: g9982
+            - value: '265'
+              newvalue: g9983
+            - value: '266'
+              newvalue: aluEpon
+            - value: '267'
+              newvalue: aluEponOnu
+            - value: '268'
+              newvalue: aluEponPhysicalUni
+            - value: '269'
+              newvalue: aluEponLogicalLink
+            - value: '270'
+              newvalue: aluGponOnu
+            - value: '271'
+              newvalue: aluGponPhysicalUni
+            - value: '272'
+              newvalue: vmwareNicTeam
+            - value: '277'
+              newvalue: docsOfdmDownstream
+            - value: '278'
+              newvalue: docsOfdmaUpstream
+            - value: '279'
+              newvalue: gfast
+            - value: '280'
+              newvalue: sdci
+            - value: '281'
+              newvalue: xboxWireless
+            - value: '282'
+              newvalue: fastdsl
+            - value: '283'
+              newvalue: docsCableScte55d1FwdOob
+            - value: '284'
+              newvalue: docsCableScte55d1RetOob
+            - value: '285'
+              newvalue: docsCableScte55d2DsOob
+            - value: '286'
+              newvalue: docsCableScte55d2UsOob
+            - value: '287'
+              newvalue: docsCableNdf
+            - value: '288'
+              newvalue: docsCableNdr
+            - value: '289'
+              newvalue: ptm
+            - value: '290'
+              newvalue: ghn
+        - uuid: 4686bbe72420415284c00a871988bea8
+          name: MOXA PD failure check
+          mappings:
+            - value: '0'
+              newvalue: notAlive
+            - value: '1'
+              newvalue: alive
+            - value: '2'
+              newvalue: disabled
+        - uuid: aaa4b3c8f4be4d9fb15597f5071037d4
+          name: MOXA SDS PoE status
+          mappings:
+            - value: '0'
+              newvalue: disabled
+            - value: '1'
+              newvalue: notPresent
+            - value: '2'
+              newvalue: powered
+            - value: '3'
+              newvalue: nic
+            - value: '4'
+              newvalue: fault
+            - value: '5'
+              newvalue: legacyPowered
+            - value: '6'
+              newvalue: potentialLegacyPD
+        - uuid: c5ecc6ad7890430fb049daa22585b89c
+          name: MOXA SDS STP port status
+          mappings:
+            - value: '0'
+              newvalue: portDisabled
+            - value: '1'
+              newvalue: notSpanningTreePort
+            - value: '2'
+              newvalue: linkDown
+            - value: '3'
+              newvalue: blocked
+            - value: '4'
+              newvalue: learning
+            - value: '5'
+              newvalue: forwarding
+        - uuid: 3d18f13feb3d45d6a4bb9d90627a5834
+          name: MOXA SDS enabled
+          mappings:
+            - value: '0'
+              newvalue: disabled
+            - value: '1'
+              newvalue: enabled
+        - uuid: 4687cbb9f34d4751b51c5a313c3c87fb
+          name: MOXA SDS no yes
+          mappings:
+            - value: '0'
+              newvalue: 'no'
+            - value: '1'
+              newvalue: 'yes'
+        - uuid: 6e9c20353b264f84b1f59b22d4361244
+          name: MOXA SDS off on
+          mappings:
+            - value: '0'
+              newvalue: 'off'
+            - value: '1'
+              newvalue: 'on'
+        - uuid: cf60e65ea3cf434685abe138a9ffcd25
+          name: MOXA SDS power input status
+          mappings:
+            - value: '0'
+              newvalue: not-present
+            - value: '1'
+              newvalue: present
+        - uuid: a61c08592c5141d7b496a50ef9672b3a
+          name: MOXA SDS redundancy protocol
+          mappings:
+            - value: '0'
+              newvalue: none
+            - value: '1'
+              newvalue: spanningTree
+            - value: '2'
+              newvalue: turboRing
+            - value: '3'
+              newvalue: turboRingV2
+            - value: '4'
+              newvalue: turboChain
+            - value: '5'
+              newvalue: mstp
+        - uuid: a8f317da707c48a5977e14e71ab9cc04
+          name: Service state
+          mappings:
+            - value: '0'
+              newvalue: Down
+            - value: '1'
+              newvalue: Up
+        - uuid: 01630d0480354de6a49801b82363d6c7
+          name: zabbix.host.available
+          mappings:
+            - value: '0'
+              newvalue: not available
+            - value: '1'
+              newvalue: available
+            - value: '2'
+              newvalue: unknown
+  triggers:
+    - uuid: 1b14648357504e11bb07df7e76e831af
+      expression: |
+        (last(/Moxa SDS-3000 SDS-G3000 by SNMP/system.hw.uptime[hrSystemUptime.0])>0 and change(/Moxa SDS-3000 SDS-G3000 by SNMP/system.hw.uptime[hrSystemUptime.0])<0 and last(/Moxa SDS-3000 SDS-G3000 by SNMP/system.hw.uptime[hrSystemUptime.0],#2)<42949672.96-(lastclock(/Moxa SDS-3000 SDS-G3000 by SNMP/system.hw.uptime[hrSystemUptime.0])-lastclock(/Moxa SDS-3000 SDS-G3000 by SNMP/system.hw.uptime[hrSystemUptime.0],#2)))
+        or (last(/Moxa SDS-3000 SDS-G3000 by SNMP/system.hw.uptime[hrSystemUptime.0])=0 and change(/Moxa SDS-3000 SDS-G3000 by SNMP/system.net.uptime[sysUpTime.0])<0 and last(/Moxa SDS-3000 SDS-G3000 by SNMP/system.net.uptime[sysUpTime.0],#2)<42949672.96-(lastclock(/Moxa SDS-3000 SDS-G3000 by SNMP/system.net.uptime[sysUpTime.0])-lastclock(/Moxa SDS-3000 SDS-G3000 by SNMP/system.net.uptime[sysUpTime.0],#2)))
+      recovery_mode: RECOVERY_EXPRESSION
+      recovery_expression: |
+        last(/Moxa SDS-3000 SDS-G3000 by SNMP/system.hw.uptime[hrSystemUptime.0])>{$SNMP.UPTIME.WARN}
+        or last(/Moxa SDS-3000 SDS-G3000 by SNMP/system.net.uptime[sysUpTime.0])>{$SNMP.UPTIME.WARN}
+      name: 'Moxa SDS: Host has been restarted'
+      event_name: 'Moxa SDS: {HOST.NAME} has been restarted'
+      priority: WARNING
+      description: |
+        The uptime counter has decreased, which indicates that the host has been restarted.
+        A decrease is ignored if the previous value was close enough to the 32-bit SNMP counter limit (2^32 hundredths of a second, about 497 days) for the counter to have wrapped between the two readings.
+        The problem is resolved automatically once uptime exceeds {$SNMP.UPTIME.WARN}.
+      manual_close: 'YES'
+      dependencies:
+        - name: 'Moxa SDS: No SNMP data collection'
+          expression: max(/Moxa SDS-3000 SDS-G3000 by SNMP/zabbix[host,snmp,available],{$SNMP.TIMEOUT})=0
+      tags:
+        - tag: scope
+          value: notice

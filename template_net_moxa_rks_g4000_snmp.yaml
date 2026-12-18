@@ -850,6 +850,45 @@ zabbix_export:
               tags:
                 - tag: scope
                   value: notice
+        - uuid: f24daa28d847445f9dd72816ea7979fe
+          name: SNMP engine ID
+          type: SNMP_AGENT
+          snmp_oid: get[1.3.6.1.6.3.10.2.1.1.0]
+          key: snmp.engineid[snmpEngineID.0]
+          delay: 1h
+          value_type: CHAR
+          description: |-
+            MIB: SNMP-FRAMEWORK-MIB
+            SNMP engine ID of the switch, formatted as 0x... for snmptrapd: createUser -e <engineID> <user> ...
+            SNMPv3 traps are accepted by snmptrapd only if the engine ID configured there matches this value.
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - |
+                  var hex = value.replace(/[^0-9A-Fa-f]/g, '').toUpperCase();
+                  if (hex.length === 0) {
+                      throw 'Empty engine ID';
+                  }
+                  return '0x' + hex;
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: system
+            - tag: component
+              value: snmptrap
+          triggers:
+            - uuid: 4cf98b847adc48de9db353ef5b23431b
+              expression: last(/Moxa RKS-G4000 by SNMP/snmp.engineid[snmpEngineID.0],#1)<>last(/Moxa RKS-G4000 by SNMP/snmp.engineid[snmpEngineID.0],#2) and length(last(/Moxa RKS-G4000 by SNMP/snmp.engineid[snmpEngineID.0]))>0
+              name: 'Moxa RKS-G4000: SNMP engine ID has changed'
+              event_name: 'Moxa RKS-G4000: SNMP engine ID has changed (new: {ITEM.VALUE}) - update snmptrapd createUser'
+              priority: INFO
+              description: The SNMP engine ID of the switch has changed (e.g. after a factory reset or device replacement). SNMPv3 traps from this switch will be rejected by snmptrapd until the createUser -e entry is updated with the new value. Acknowledge to close the problem manually.
+              manual_close: 'YES'
+              tags:
+                - tag: scope
+                  value: notice
       discovery_rules:
         - uuid: a7afe6530a65440f816cea903a4178f4
           name: Network interfaces discovery

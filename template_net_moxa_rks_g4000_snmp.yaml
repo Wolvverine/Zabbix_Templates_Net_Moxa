@@ -693,9 +693,9 @@ zabbix_export:
         - uuid: 7b45d3a2bd57429384cdcdddebe17852
           name: 'SNMP trap: Redundancy topology change'
           type: SNMP_TRAP
-          key: snmptrap["\b(8691\.602\.7\.1\.3\.0\.1|8691\.603\.3\.4\.0\.[123]|8691\.603\.3\.3\.0\.[12]|8691\.603\.3\.7\.0\.1|8691\.603\.3\.8\.0\.1|sweNotifyTopologyChanged|trv2Notify(MasterChanged|MasterMismatch|CouplingChanged)|mstpNotify(TopologyChg|NewRoot)|dualhomingNotifyPathChanged|mcpCouplingChangedTrap)\b"]
+          key: snmptrap["\b(8691\.602\.7\.1\.3\.0\.1|8691\.603\.3\.4\.0\.[123]|8691\.603\.3\.3\.0\.[12]|8691\.603\.3\.7\.0\.1|8691\.603\.3\.8\.0\.1|8691\.603\.3\.2\.0\.[1-3]|111\.2\.802\.1\.1\.3\.0\.[12]|6\.1\.2\.1\.17\.0\.[12]|sweNotifyTopologyChanged|trv2Notify(MasterChanged|MasterMismatch|CouplingChanged)|mstpNotify(TopologyChg|NewRoot)|rstpNotify(ProtocolMigration|InvalidBpdu|NewPortRole)|ieee8021SpanningTree(NewRoot|TopologyChange)|BRIDGE-MIB::(newRoot|topologyChange)|dualhomingNotifyPathChanged|mcpCouplingChangedTrap)\b"]
           value_type: LOG
-          description: 'MIB: MOXA-SWITCHING-EVENT-MIB, MOXA-TURBORINGV2-MIB, MOXA-MSTP-MIB, MOXA-DUALHOMING-MIB, MOXA-MULTI-NETWORK-COUPLING-MIB.'
+          description: 'MIB: MOXA-SWITCHING-EVENT-MIB, MOXA-RSTP-MIB, MOXA-TURBORINGV2-MIB, MOXA-MSTP-MIB, MOXA-DUALHOMING-MIB, MOXA-MULTI-NETWORK-COUPLING-MIB, IEEE8021-SPANNING-TREE-MIB, BRIDGE-MIB.'
           logtimefmt: hh:mm:sszyyyy/MM/dd
           tags:
             - tag: component
@@ -704,11 +704,11 @@ zabbix_export:
               value: snmptrap
           triggers:
             - uuid: e65ddc9e70d347a2a9a8fa0246883192
-              expression: nodata(/Moxa RKS-G4000 by SNMP/snmptrap["\b(8691\.602\.7\.1\.3\.0\.1|8691\.603\.3\.4\.0\.[123]|8691\.603\.3\.3\.0\.[12]|8691\.603\.3\.7\.0\.1|8691\.603\.3\.8\.0\.1|sweNotifyTopologyChanged|trv2Notify(MasterChanged|MasterMismatch|CouplingChanged)|mstpNotify(TopologyChg|NewRoot)|dualhomingNotifyPathChanged|mcpCouplingChangedTrap)\b"],{$MOXA.TRAP.WINDOW})=0
+              expression: nodata(/Moxa RKS-G4000 by SNMP/snmptrap["\b(8691\.602\.7\.1\.3\.0\.1|8691\.603\.3\.4\.0\.[123]|8691\.603\.3\.3\.0\.[12]|8691\.603\.3\.7\.0\.1|8691\.603\.3\.8\.0\.1|8691\.603\.3\.2\.0\.[1-3]|111\.2\.802\.1\.1\.3\.0\.[12]|6\.1\.2\.1\.17\.0\.[12]|sweNotifyTopologyChanged|trv2Notify(MasterChanged|MasterMismatch|CouplingChanged)|mstpNotify(TopologyChg|NewRoot)|rstpNotify(ProtocolMigration|InvalidBpdu|NewPortRole)|ieee8021SpanningTree(NewRoot|TopologyChange)|BRIDGE-MIB::(newRoot|topologyChange)|dualhomingNotifyPathChanged|mcpCouplingChangedTrap)\b"],{$MOXA.TRAP.WINDOW})=0
               name: 'Moxa RKS-G4000: Redundancy topology changed (SNMP trap)'
               opdata: 'Last trap: {ITEM.LASTVALUE1}'
               priority: WARNING
-              description: Topology change in Turbo Ring/Turbo Chain/RSTP/MSTP/MRP/Dual Homing/coupling. The problem closes automatically when no new trap of this kind arrives within {$MOXA.TRAP.WINDOW}, or can be closed manually.
+              description: Topology change in Turbo Ring/Turbo Chain/RSTP/MSTP/MRP/Dual Homing/coupling, RSTP port role change or STP topology change (Moxa and standard IEEE/BRIDGE-MIB traps). The problem closes automatically when no new trap of this kind arrives within {$MOXA.TRAP.WINDOW}, or can be closed manually.
               manual_close: 'YES'
               tags:
                 - tag: scope
@@ -889,6 +889,32 @@ zabbix_export:
               tags:
                 - tag: scope
                   value: notice
+        - uuid: 74c068c8d9724d19bbf11807e76e297c
+          name: 'SNMP trap: Link up/down'
+          type: SNMP_TRAP
+          key: 'snmptrap["\b(6\.3\.1\.1\.5\.[34]|linkDown|linkUp)\b"]'
+          value_type: LOG
+          description: 'MIB: IF-MIB (SNMPv2-MIB snmpTraps)
+Standard linkDown / linkUp traps. No trigger: link down is alarmed by the polled interface status; this item records short link flaps that happen between polls.'
+          logtimefmt: hh:mm:sszyyyy/MM/dd
+          tags:
+            - tag: component
+              value: network
+            - tag: component
+              value: snmptrap
+        - uuid: a8931b29fedb405394be1b2bf9fbe489
+          name: 'SNMP trap: LLDP neighbor change'
+          type: SNMP_TRAP
+          key: 'snmptrap["\b(8802\.1\.1\.2\.0\.0\.1|lldpRemTablesChange)\b"]'
+          value_type: LOG
+          description: 'MIB: LLDP-MIB
+lldpRemTablesChange - the LLDP remote (neighbor) table has changed. Informational, no trigger.'
+          logtimefmt: hh:mm:sszyyyy/MM/dd
+          tags:
+            - tag: component
+              value: network
+            - tag: component
+              value: snmptrap
       discovery_rules:
         - uuid: a7afe6530a65440f816cea903a4178f4
           name: Network interfaces discovery

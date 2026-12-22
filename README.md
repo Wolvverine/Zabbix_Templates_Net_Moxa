@@ -93,7 +93,8 @@ If snmptrapd logs `unknown engine ID` or `authentication failure` (`journalctl -
 - **Power inputs:** status of each power input, with a trigger when an input is off or not present.
 - **SFP / fiber DDM:** temperature, voltage, Tx and Rx optical power, and device-reported warning limits. Triggers fire for high temperature, low or high Rx power and low Tx power. A graph prototype shows Rx/Tx power, and a dashboard is included.
 - **PoE:** system power and budget, with a trigger when consumption gets close to the budget. Per-port status, output, consumption, voltage, current and PD failure check, with triggers for faults and PDs that do not respond.
-- **SNMP traps:** traps are grouped into items, each with its own trigger. Trap regexes match both the numeric OID and the MIB object name.
+- **SNMP traps:** traps are grouped into items, most of them with a trigger. Trap regexes match both the numeric OID and the MIB object name.
+- **Standard traps:** linkUp / linkDown (IF-MIB) and LLDP neighbor change (`lldpRemTablesChange`) are recorded in their own items without triggers. Link down is already alarmed by interface polling, and the trap item also records short link flaps between polls.
 - **SNMP engine ID:** the switch engine ID (`SNMP-FRAMEWORK-MIB::snmpEngineID.0`), formatted as `0x…` so it can be pasted straight into `createUser -e` in `snmptrapd.conf`. An informational trigger fires when the engine ID changes, for example after a factory reset or device replacement, as a reminder to update snmptrapd.
 
 ### RKS-G4000 only
@@ -113,7 +114,7 @@ If snmptrapd logs `unknown engine ID` or `authentication failure` (`journalctl -
   - configuration change
   - account, password or certificate change
   - login lockout
-  - redundancy topology change (Turbo Ring, Turbo Chain, RSTP, MSTP, MRP, Dual Homing, coupling)
+  - redundancy topology change (Turbo Ring, Turbo Chain, RSTP, MSTP, MRP, Dual Homing, coupling), including RSTP port role change and the standard IEEE 802.1 / BRIDGE-MIB spanning tree topology change and new root traps
   - fiber check warning
   - PoE warnings, and PoE port power on/off
   - port security or link health events (port security, 802.1X, rate limit, link health check, MACsec, DHCP snooping)
@@ -127,7 +128,7 @@ If snmptrapd logs `unknown engine ID` or `authentication failure` (`journalctl -
 - Traps:
   - configuration change or import
   - power input change
-  - LLDP change
+  - LLDP change (Moxa `lldpChgTrap` and standard `lldpRemTablesChange`)
   - ABC-02 events
   - authentication failure
   - account change

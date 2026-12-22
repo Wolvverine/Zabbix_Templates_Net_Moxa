@@ -611,11 +611,11 @@ zabbix_export:
         - uuid: 9ddb38dde5e146918d1eddf2cb7a4dda
           name: 'SNMP trap: LLDP table change'
           type: SNMP_TRAP
-          key: snmptrap["\b(8691\.23\.0\.4|lldpChgTrap)\b"]
+          key: snmptrap["\b(8691\.23\.0\.4|lldpChgTrap|8802\.1\.1\.2\.0\.0\.1|lldpRemTablesChange)\b"]
           value_type: LOG
           description: |-
-            MIB: MOXA-SDSSERIES-MIB
-            lldpChgTrap.
+            MIB: MOXA-SDSSERIES-MIB, LLDP-MIB
+            lldpChgTrap (Moxa) and lldpRemTablesChange (standard LLDP-MIB).
           logtimefmt: hh:mm:sszyyyy/MM/dd
           tags:
             - tag: component
@@ -861,6 +861,19 @@ zabbix_export:
               tags:
                 - tag: scope
                   value: notice
+        - uuid: 73983161b3de41d299884b6e92879d08
+          name: 'SNMP trap: Link up/down'
+          type: SNMP_TRAP
+          key: 'snmptrap["\b(6\.3\.1\.1\.5\.[34]|linkDown|linkUp)\b"]'
+          value_type: LOG
+          description: 'MIB: IF-MIB (SNMPv2-MIB snmpTraps)
+Standard linkDown / linkUp traps. No trigger: link down is alarmed by the polled interface status; this item records short link flaps that happen between polls.'
+          logtimefmt: hh:mm:sszyyyy/MM/dd
+          tags:
+            - tag: component
+              value: network
+            - tag: component
+              value: snmptrap
       discovery_rules:
         - uuid: 95fd599e025743cba8629f17a346bc7f
           name: Network interfaces discovery
